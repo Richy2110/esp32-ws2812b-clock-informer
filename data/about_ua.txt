@@ -2,7 +2,7 @@
 
 <h2>LED годинник з тривожним та інформаційним центром</h2>
 <p>Це багатофункціональний годинник на адресній WS2812B-матриці для ESP8266, ESP32 або ESP32-C3. Він показує час і працює як будильник, бігучий рядок, погодна станція, охоронний пристрій, клієнт Telegram і монітор повітряних тривог.</p>
-<p>Проєкт створено за мотивами <a target="_blank" rel="noopener" href="https://github.com/vvip-68/GyverMatrixWiFi/">GyverMatrixWiFi</a>. Вихідний код: <a target="_blank" rel="noopener" href="https://github.com/SerhiiLe/clock-esp8266-ws2812b">GitHub</a>.</p>
+<p>Цю версію підтримує та розвиває <a target="_blank" rel="noopener" href="https://github.com/Richy2110">Richy2110</a>. Вихідний код: <a target="_blank" rel="noopener" href="https://github.com/Richy2110/esp32-ws2812b-clock-informer">GitHub</a>. Проєкт засновано на відкритій розробці, похідній від <a target="_blank" rel="noopener" href="https://github.com/vvip-68/GyverMatrixWiFi/">GyverMatrixWiFi</a>.</p>
 
 <h3>Час, дата та LED-дисплей</h3>
 <ul>
