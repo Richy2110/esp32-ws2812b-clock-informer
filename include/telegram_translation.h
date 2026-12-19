@@ -31,9 +31,9 @@ const char PROGMEM T_TB_help_if_ru[] = "/help если надо";
 const char PROGMEM T_TB_help_if_ua[] = "/help якщо треба";
 const char* PROGMEM txt_TB_help_if[LANGUAGES] = {T_TB_help_if_en, T_TB_help_if_ru, T_TB_help_if_ua};
 
-const char PROGMEM T_TB_about_en[] = "A bot for controlling the motion sensor in the clock. Nothing interesting, you can pass by.";
-const char PROGMEM T_TB_about_ru[] = "Бот для управления датчиком движения в часах. Ничего интересного, можете пройти мимо.";
-const char PROGMEM T_TB_about_ua[] = "Бот для керування датчиком руху в годинах. Нічого цікавого, можете пройти мимо.";
+const char PROGMEM T_TB_about_en[] = "Richy2110 clock controller: status, alerts, security, logs, external sensors, matrix text, sound and volume control.";
+const char PROGMEM T_TB_about_ru[] = "Управление часами Richy2110: статус, тревоги, охрана, журнал, внешние датчики, текст на матрице, звук и громкость.";
+const char PROGMEM T_TB_about_ua[] = "Керування годинником Richy2110: стан, тривоги, охорона, журнал, зовнішні датчики, текст на матриці, звук і гучність.";
 const char* PROGMEM txt_TB_about[LANGUAGES] = {T_TB_about_en, T_TB_about_ru, T_TB_about_ua};
 
 const char PROGMEM T_TB_help_en[] =
@@ -41,7 +41,7 @@ const char PROGMEM T_TB_help_en[] =
 	"/Start (menu) - show the menu.\n"
 	"/Stop - hide the menu.\n"
 	"On/Off - enable/disable security mode.\n"
-	"/Status - status and list of available external sensors.\n"
+	"/Status - power, lighting, air-alert threats and external sensors.\n"
 	"/ChatID - this chat's ID.\n"
 	"Login/Logout - authorization.\n"
 	"/Uptime - uptime.\n"
@@ -50,7 +50,7 @@ const char PROGMEM T_TB_help_en[] =
 	"0-9 help - request a list of commands from an external sensor by number.\n"
 	"pin X - pin the external sensor number.\n"
 	"/unpin - unpin.\n"
-	"show some_text - display text on the screen"
+	"show/send some_text - display text on the screen."
 #ifdef SRX
 	"play X - start playing track number X, 0 - turn off\n"
 	"volume X - set volume to X"
@@ -61,7 +61,7 @@ const char PROGMEM T_TB_help_ru[] =
 	"/Start (menu) - показать меню.\n"
 	"/Stop - спрятать меню.\n"
 	"On/Off - включить/выключить режим охраны.\n"
-	"/Status - состояние и список доступных внешних датчиков.\n"
+	"/Status - питание, освещение, типы тревог и внешние датчики.\n"
 	"/ChatID - id этого чата.\n"
 	"Login/Logout - авторизация.\n"
 	"/Uptime - время работы.\n"
@@ -70,7 +70,7 @@ const char PROGMEM T_TB_help_ru[] =
 	"0-9 help - запросить список команд у внешнего датчика по номеру.\n"
 	"pin X - \"закрепить\" номер внешнего датчика.\n"
 	"/unpin - убрать закрепление.\n"
-	"show some_text - отобразить текст на экране."
+	"show/send some_text - отобразить текст на экране."
 #ifdef SRX
 	"\nplay X - запустить проигрываение трека с номером X, 0 - выключить\n"
 	"volume X - установить громкость X"
@@ -81,7 +81,7 @@ const char PROGMEM T_TB_help_ua[] =
 	"/Start (menu) - показати меню.\n" 
 	"/Stop - заховати меню.\n" 
 	"On/Off - увімкнути/вимкнути режим охорони.\n" 
-	"/Status - стан та список доступних зовнішніх датчиків.\n" 
+	"/Status - живлення, освітлення, типи тривог та зовнішні датчики.\n"
 	"/ChatID - id цього чату.\n" 
 	"Login/Logout - авторизація.\n" 
 	"/Uptime - час роботи.\n" 
@@ -90,7 +90,7 @@ const char PROGMEM T_TB_help_ua[] =
 	"0-9 help - запросити список команд у зовнішнього датчика за номером.\n" 
 	"pin X - \"закріпити\" номер зовнішнього датчика.\n" 
 	"/unpin - прибрати закріплення.\n" 
-	"show some_text - відобразити текст на екрані."
+	"show/send some_text - відобразити текст на екрані."
 #ifdef SRX 
 	"\nplay X - запустити програвання треку з номером X, 0 - вимкнути\n" 
 	"volume X - встановити гучність X"
