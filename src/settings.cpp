@@ -1,0 +1,904 @@
+/*
+	Работа с настройками.
+	Инициализация по умолчанию, чтение из файла, сохранение в файл
+*/
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <LittleFS.h>
+#include "defines.h"
+#include "settings.h"
+#include "ntp.h"
+#include <StringConverters.h>
+
+Global_Settings gs;
+Telegram_Settings ts;
+
+cur_alarm alarms[MAX_ALARMS];
+cur_text texts[MAX_RUNNING];
+
+uint8_t sec_enable = 0;
+uint8_t sec_curFile = 0;
+Air_Alert_Settings aas;
+
+Quote_Settings qs;
+Weather_Settings ws;
+Cuckoo_Settings cs;
+
+static bool save_json_file(const char* path, JsonDocument& doc, const char* description) {
+	String tempPath = String(path) + F(".tmp");
+	LittleFS.remove(tempPath);
+
+	File configFile = LittleFS.open(tempPath, "w");
+	if (!configFile) {
+		LOG(printf_P, PSTR("Failed to open %s temporary file for writing\n"), description);
+		return false;
+	}
+
+	const size_t expected = measureJson(doc);
+	const size_t written = serializeJson(doc, configFile);
+	configFile.flush();
+	configFile.close();
+	if (doc.overflowed() || written == 0 || written != expected) {
+		LOG(printf_P, PSTR("Failed to serialize %s: %u of %u bytes\n"), description, (unsigned int)written, (unsigned int)expected);
+		LittleFS.remove(tempPath);
+		return false;
+	}
+
+	bool replaced = LittleFS.rename(tempPath, path);
+	if (!replaced && LittleFS.exists(path)) {
+		LittleFS.remove(path);
+		replaced = LittleFS.rename(tempPath, path);
+	}
+	if (!replaced) {
+		LOG(printf_P, PSTR("Failed to replace %s file\n"), description);
+		LittleFS.remove(tempPath);
+		return false;
+	}
+
+	return true;
+}
+
+bool load_config_main() {
+
+	File configFile = LittleFS.open(F("/config.json"), "r");
+	if (!configFile) {
+		// если файл не найден  
+		LOG(println, PSTR("Failed to open main config file"));
+		return false;
+	}
+
+	StringConverters conv;
+	JsonDocument doc; // временный буфер под объект json
+
+	DeserializationError error = deserializeJson(doc, configFile);
+	configFile.close();
+
+	// Test if parsing succeeds.
+	if (error) {
+		LOG(printf_P, PSTR("deserializeJson() failed: %s\n"), error.c_str());
+		return false;
+	}
+
+	// Fetch values.
+	// const char* sensor = doc["sensor"];
+	// long time = doc["time"];
+	// double latitude = doc["data"][0];
+	// double longitude = doc["data"][1];
+
+	gs.language = doc[F("language")];
+	gs.str_hello = doc[F("str_hello")].as<String>();
+	gs.clock_name = doc[F("clock_name")].as<String>();
+	gs.max_alarm_time = doc[F("max_alarm_time")];
+	gs.run_allow = doc[F("run_allow")];
+	gs.run_begin = doc[F("run_begin")];
+	gs.dsp_off = doc[F("dsp_off")];
+	gs.run_end = doc[F("run_end")];
+	gs.wide_font = doc[F("wide_font")];
+	gs.show_move = doc[F("show_move")];
+	gs.delay_move = doc[F("delay_move")];
+	gs.max_move = doc[F("max_move")];
+	gs.tz_shift = doc[F("tz_shift")];
+	gs.tz_dst = doc[F("tz_dst")];
+	gs.tz_adjust = doc[F("tz_adjust")];
+	gs.tiny_clock = doc[F("tiny_clock")];
+	gs.dots_style = doc[F("dots_style")];
+	gs.t12h = doc[F("t12h")];
+	gs.show_date_short = doc[F("date_short")];
+	gs.tiny_date = doc[F("tiny_date")];
+	gs.show_date_period = doc[F("date_period")]; clockDate.setInterval(1000U * gs.show_date_period);
+	gs.anim = doc[F("anim")];
+	gs.show_time_color = doc[F("time_color")];
+	gs.show_time_color0 = conv.text_to_color(doc[F("time_color0")]);
+	gs.show_time_col[0] = conv.text_to_color(doc[F("time_color1")]);
+	gs.show_time_col[1] = gs.show_time_col[0];
+	// gs.show_time_col[1] = conv.text_to_color(doc[F("time_color2")]);
+	gs.show_time_col[2] = conv.text_to_color(doc[F("time_color3")]);
+	gs.show_time_col[5] = gs.show_time_col[2];
+	gs.show_time_col[3] = conv.text_to_color(doc[F("time_color4")]);
+	gs.show_time_col[4] = gs.show_time_col[3];
+	// gs.show_time_col[4] = conv.text_to_color(doc[F("time_color5")]);
+	gs.show_time_col[6] = conv.text_to_color(doc[F("time_color6")]);
+	gs.show_time_col[7] = gs.show_time_col[6];
+	gs.show_date_color = doc[F("date_color")];
+	gs.show_date_color0 = conv.text_to_color(doc[F("date_color0")]);
+	gs.hue_shift = doc[F("hue_shift")];
+	gs.bright_mode = doc[F("bright_mode")];
+	gs.bright0 = doc[F("bright0")];
+	gs.bright_boost = doc[F("br_boost")];
+	if(gs.bright_mode==2) set_brightness(gs.bright0);
+	gs.boost_mode = doc[F("boost_mode")];
+	gs.bright_add = doc[F("br_add")];
+	gs.latitude = doc[F("latitude")];
+	gs.longitude = doc[F("longitude")];
+	gs.bright_begin = doc[F("br_begin")];
+	gs.bright_end = doc[F("br_end")];
+	gs.max_power = doc[F("max_power")];
+	if(DEFAULT_POWER > 0) FastLED.setMaxPowerInVoltsAndMilliamps(5, gs.max_power);
+	gs.turn_display = doc[F("turn_display")];
+	gs.volume_start = doc[F("volume_start")];
+	gs.volume_finish = doc[F("volume_finish")];
+	gs.volume_period = doc[F("volume_period")]; alarmStepTimer.setInterval(1000U * gs.volume_period);
+	gs.timeout_mp3 = doc[F("timeout_mp3")]; timeoutMp3Timer.setInterval(3600000U * gs.sync_time_period);
+	gs.sync_time_period = doc[F("sync_time_period")]; ntpSyncTimer.setInterval(3600000U * gs.sync_time_period);
+	gs.scroll_period = doc[F("scroll_period")]; scrollTimer.setInterval(60 - gs.scroll_period);
+	gs.slide_show = doc[F("slide_show")];
+	gs.minim_show = doc[F("minim_show")];
+	gs.web_login = doc[F("web_login")].as<String>();
+	gs.web_password = doc[F("web_password")].as<String>();
+	LOG(println, PSTR("Main config loaded."));
+	return true;
+}
+
+bool save_config_main() {
+
+	StringConverters conv;
+	JsonDocument doc; // временный буфер под объект json
+
+	doc[F("language")] = gs.language;
+	doc[F("str_hello")] = gs.str_hello;
+	doc[F("clock_name")] = gs.clock_name;
+	doc[F("max_alarm_time")] = gs.max_alarm_time;
+	doc[F("run_allow")] = gs.run_allow;
+	doc[F("run_begin")] = gs.run_begin;
+	doc[F("run_end")] = gs.run_end;
+	doc[F("dsp_off")] = gs.dsp_off;
+	doc[F("wide_font")] = gs.wide_font;
+	doc[F("show_move")] = gs.show_move;
+	doc[F("delay_move")] = gs.delay_move;
+	doc[F("max_move")] = gs.max_move;
+	doc[F("tz_shift")] = gs.tz_shift;
+	doc[F("tz_dst")] = gs.tz_dst;
+	doc[F("tz_adjust")] = gs.tz_adjust;
+	doc[F("tiny_clock")] = gs.tiny_clock;
+	doc[F("dots_style")] = gs.dots_style;
+	doc[F("t12h")] = gs.t12h;
+	doc[F("date_short")] = gs.show_date_short;
+	doc[F("tiny_date")] = gs.tiny_date;
+	doc[F("date_period")] = gs.show_date_period;
+	doc[F("anim")] = gs.anim;
+	doc[F("time_color")] = gs.show_time_color;
+	doc[F("time_color0")] = conv.color_to_text(gs.show_time_color0);
+	doc[F("time_color1")] = conv.color_to_text(gs.show_time_col[0]);
+	// doc[F("time_color2")] = conv.color_to_text(gs.show_time_col[1]);
+	doc[F("time_color3")] = conv.color_to_text(gs.show_time_col[2]);
+	doc[F("time_color4")] = conv.color_to_text(gs.show_time_col[3]);
+	// doc[F("time_color5")] = conv.color_to_text(gs.show_time_col[4]);
+	doc[F("time_color6")] = conv.color_to_text(gs.show_time_col[6]);
+	doc[F("date_color")] = gs.show_date_color;
+	doc[F("date_color0")] = conv.color_to_text(gs.show_date_color0);
+	doc[F("hue_shift")] = gs.hue_shift;
+	doc[F("bright_mode")] = gs.bright_mode;
+	doc[F("bright0")] = gs.bright0;
+	doc[F("br_boost")] = gs.bright_boost;
+	doc[F("boost_mode")] = gs.boost_mode;
+	doc[F("br_add")] = gs.bright_add;
+	doc[F("latitude")] = gs.latitude;
+	doc[F("longitude")] = gs.longitude;
+	doc[F("br_begin")] = gs.bright_begin;
+	doc[F("br_end")] = gs.bright_end;
+	doc[F("max_power")] = gs.max_power;
+	doc[F("turn_display")] = gs.turn_display;
+	doc[F("volume_start")] = gs.volume_start;
+	doc[F("volume_finish")] = gs.volume_finish;
+	doc[F("volume_period")] = gs.volume_period;
+	doc[F("timeout_mp3")] = gs.timeout_mp3;
+	doc[F("sync_time_period")] = gs.sync_time_period;
+	doc[F("scroll_period")] = gs.scroll_period;
+	doc[F("slide_show")] = gs.slide_show;
+	doc[F("minim_show")] = gs.minim_show;
+	doc[F("web_login")] = gs.web_login;
+	doc[F("web_password")] = gs.web_password;
+	if (!save_json_file("/config.json", doc, "main config")) return false;
+	delay(4);
+
+	LOG(println, PSTR("Main config saved."));
+	return true;
+}
+
+bool load_config_telegram() {
+
+	File configFile = LittleFS.open(F("/telegram.json"), "r");
+	if (!configFile) {
+		// если файл не найден  
+		LOG(println, PSTR("Failed to open telegram config file"));
+		return false;
+	}
+
+	JsonDocument doc; // временный буфер под объект json
+
+	DeserializationError error = deserializeJson(doc, configFile);
+	configFile.close();
+
+	// Test if parsing succeeds.
+	if (error) {
+		LOG(printf_P, PSTR("deserializeJson() failed: %s\n"), error.c_str());
+		return false;
+	}
+
+	ts.use_move = doc[F("use_move")];
+	ts.use_brightness = doc[F("use_brightness")];
+	ts.pin_code = doc[F("pin_code")].as<String>();
+	ts.sensor_timeout = doc[F("sensor_timeout")];
+	ts.tb_name = doc[F("tb_name")].as<String>();
+	ts.tb_chats = doc[F("tb_chats")].as<String>();
+	ts.tb_token = doc[F("tb_token")].as<String>();
+	if (!doc[F("tb_group_chat")].isNull()) ts.tb_group_chat = doc[F("tb_group_chat")].as<String>();
+	ts.tb_secret = doc[F("tb_secret")].as<String>();
+	ts.tb_rate = doc[F("tb_rate")];
+	ts.tb_accelerated = doc[F("tb_accelerated")];
+	telegramTimer.setInterval(1000U * ts.tb_rate);
+	ts.tb_accelerate = doc[F("tb_accelerate")];
+	ts.tb_ban = doc[F("tb_ban")];
+	ts.rcount = doc[F("rcount")];
+	ts.rint = doc[F("rint")];
+	ts.color_mode = doc[F("color_mode")];
+	ts.color = StringConverters::text_to_color(doc[F("color")]);
+	ts.melody = doc[F("melody")];
+	ts.volume = doc[F("vol")];
+
+	LOG(println, PSTR("Telegram config loaded."));
+	return true;
+}
+
+void save_config_telegram() {
+
+	JsonDocument doc; // временный буфер под объект json
+
+	doc[F("use_move")] = ts.use_move;
+	doc[F("use_brightness")] = ts.use_brightness;
+	doc[F("pin_code")] = ts.pin_code;
+	doc[F("sensor_timeout")] = ts.sensor_timeout;
+	doc[F("tb_name")] = ts.tb_name;
+	doc[F("tb_chats")] = ts.tb_chats;
+	doc[F("tb_token")] = ts.tb_token;
+	doc[F("tb_group_chat")] = ts.tb_group_chat;
+	doc[F("tb_secret")] = ts.tb_secret;
+	doc[F("tb_rate")] = ts.tb_rate;
+	doc[F("tb_accelerated")] = ts.tb_accelerated;
+	doc[F("tb_accelerate")] = ts.tb_accelerate;
+	doc[F("tb_ban")] = ts.tb_ban;
+	doc[F("rcount")] = ts.rcount;
+	doc[F("rint")] = ts.rint;
+	doc[F("color_mode")] = ts.color_mode;
+	doc[F("color")] = StringConverters::color_to_text(ts.color);
+	doc[F("melody")] = ts.melody;
+	doc[F("vol")] = ts.volume;
+
+	File configFile = LittleFS.open(F("/telegram.json"), "w"); // открытие файла на запись
+	if (!configFile) {
+		LOG(println, PSTR("Failed to open config file for writing"));
+		return;
+	}
+	serializeJson(doc, configFile); // Записываем строку json в файл
+	configFile.flush();
+	configFile.close(); // не забыть закрыть файл
+	delay(2);
+
+	LOG(println, PSTR("Telegram config saved."));
+}
+
+bool load_config_alarms() {
+
+	File configFile = LittleFS.open(F("/alarms.json"), "r");
+	if (!configFile) {
+		// если файл не найден
+		LOG(println, PSTR("Failed to open config for alarms file"));
+		return false;
+	}
+
+	JsonDocument doc; // временный буфер под объект json
+
+	DeserializationError error = deserializeJson(doc, configFile);
+	configFile.close();
+
+	// Test if parsing succeeds.
+	if (error) {
+		LOG(printf_P, PSTR("deserializeJson() failed: %s\n"), error.c_str());
+		return false;
+	}
+
+	for( int i=0; i<min(MAX_ALARMS,(int)doc.size()); i++) {
+		alarms[i].settings = doc[i]["s"];
+		alarms[i].time = StringConverters::text_to_time(doc[i]["m"]);
+		alarms[i].melody = doc[i]["me"];
+		alarms[i].text = doc[i]["t"].as<String>();
+		alarms[i].color_mode = doc[i]["cm"];
+		alarms[i].color = StringConverters::text_to_color(doc[i]["c"]);
+	}
+
+	LOG(println, PSTR("Alarms config loaded."));
+	return true;
+}
+
+void save_config_alarms() {
+
+	JsonDocument doc; // временный буфер под объект json
+
+	for( int i=0; i<MAX_ALARMS; i++) {
+		doc[i]["s"] = alarms[i].settings;
+		doc[i]["m"] = StringConverters::time_to_text(alarms[i].time);
+		doc[i]["me"] = alarms[i].melody;
+		doc[i]["t"] = alarms[i].text;
+		doc[i]["cm"] = alarms[i].color_mode;
+		doc[i]["c"] = StringConverters::color_to_text(alarms[i].color);
+	}
+
+	File configFile = LittleFS.open(F("/alarms.json"), "w"); // открытие файла на запись
+	if (!configFile) {
+		LOG(println, PSTR("Failed to open config file for writing"));
+		return;
+	}
+	serializeJson(doc, configFile); // Записываем строку json в файл
+	configFile.flush();
+	configFile.close(); // не забыть закрыть файл
+	delay(2);
+
+	LOG(println, PSTR("Alarms config saved."));
+}
+
+bool load_config_texts() {
+
+	File configFile = LittleFS.open(F("/texts.json"), "r");
+	if (!configFile) {
+		// если файл не найден  
+		LOG(println, PSTR("Failed to open config for texts file"));
+		return false;
+	}
+
+	JsonDocument doc; // временный буфер под объект json
+
+	DeserializationError error = deserializeJson(doc, configFile);
+	configFile.close();
+
+	// Test if parsing succeeds.
+	if (error) {
+		LOG(printf_P, PSTR("deserializeJson() failed: %s\n"), error.c_str());
+		return false;
+	}
+
+	for( int i=0; i<min(MAX_RUNNING,(int)doc.size()); i++) {
+		texts[i].text = doc[i]["t"].as<String>();
+		texts[i].color_mode = doc[i]["cm"];
+		texts[i].color = StringConverters::text_to_color(doc[i]["c"]);
+		texts[i].period = doc[i]["p"];
+		texts[i].repeat_mode = doc[i]["r"];
+		// сразу установка таймера
+		textTimer[i].setInterval(texts[i].period*1000U);
+	}
+
+	LOG(println, PSTR("Texts config loaded."));
+	return true;
+}
+
+void save_config_texts() {
+
+	JsonDocument doc; // временный буфер под объект json
+
+	for( int i=0; i<MAX_RUNNING; i++) {
+		doc[i]["t"] = texts[i].text;
+		doc[i]["cm"] = texts[i].color_mode;
+		doc[i]["c"] = StringConverters::color_to_text(texts[i].color);
+		doc[i]["p"] = texts[i].period;
+		doc[i]["r"] = texts[i].repeat_mode;
+	}
+
+	File configFile = LittleFS.open(F("/texts.json"), "w"); // открытие файла на запись
+	if (!configFile) {
+		LOG(println, PSTR("Failed to open config file for writing (texts)"));
+		return;
+	}
+	serializeJson(doc, configFile); // Записываем строку json в файл
+	configFile.flush();
+	configFile.close(); // не забыть закрыть файл
+	delay(4);
+
+	LOG(println, PSTR("Texts config saved."));
+}
+
+bool load_config_security() {
+
+	File configFile = LittleFS.open(F("/security.json"), "r");
+	if (!configFile) {
+		// если файл не найден  
+		LOG(println, PSTR("Failed to open config for texts file"));
+		return false;
+	}
+
+	JsonDocument doc; // временный буфер под объект json
+
+	DeserializationError error = deserializeJson(doc, configFile);
+	configFile.close();
+
+	// Test if parsing succeeds.
+	if (error) {
+		LOG(printf_P, PSTR("deserializeJson() failed: %s\n"), error.c_str());
+		return false;
+	}
+
+	if (!doc[F("sec_enable")].isNull()) sec_enable = doc[F("sec_enable")];
+	if (!doc[F("sec_curFile")].isNull()) sec_curFile = doc[F("sec_curFile")];
+	if (!doc[F("aa_enable")].isNull()) aas.enable = doc[F("aa_enable")];
+	if (doc[F("aa_region")].is<const char*>()) aas.region = doc[F("aa_region")].as<String>();
+	if (doc[F("aa_district")].is<const char*>()) aas.district = doc[F("aa_district")].as<String>();
+	if (doc[F("aa_city")].is<const char*>()) aas.city = doc[F("aa_city")].as<String>();
+	if (!doc[F("aa_location_id")].isNull()) aas.location_id = doc[F("aa_location_id")];
+	if (doc[F("aa_client_id")].is<const char*>()) aas.client_id = doc[F("aa_client_id")].as<String>();
+	if (doc[F("aa_text_on")].is<const char*>()) aas.text_on = doc[F("aa_text_on")].as<String>();
+	if (doc[F("aa_text_off")].is<const char*>()) aas.text_off = doc[F("aa_text_off")].as<String>();
+	if (!doc[F("aa_color_mode")].isNull()) aas.color_mode = doc[F("aa_color_mode")];
+	if (!doc[F("aa_color_mode_on")].isNull()) aas.color_mode_on = doc[F("aa_color_mode_on")];
+	else aas.color_mode_on = aas.color_mode;
+	if (!doc[F("aa_color_mode_off")].isNull()) aas.color_mode_off = doc[F("aa_color_mode_off")];
+	else aas.color_mode_off = aas.color_mode;
+	if (doc[F("aa_color")].is<const char*>()) aas.color = StringConverters::text_to_color(doc[F("aa_color")]);
+	if (doc[F("aa_color_on")].is<const char*>()) aas.color_on = StringConverters::text_to_color(doc[F("aa_color_on")]);
+	if (doc[F("aa_color_off")].is<const char*>()) aas.color_off = StringConverters::text_to_color(doc[F("aa_color_off")]);
+	else if (doc[F("aa_color")].is<const char*>()) aas.color_off = aas.color;
+	if (!doc[F("aa_melody_on")].isNull()) aas.melody_on = doc[F("aa_melody_on")];
+	if (!doc[F("aa_melody_off")].isNull()) aas.melody_off = doc[F("aa_melody_off")];
+	if (!doc[F("aa_volume")].isNull()) aas.volume = constrain(doc[F("aa_volume")].as<int>(), 1, 30);
+	if (!doc[F("aa_messages_at_night")].isNull()) aas.messages_at_night = doc[F("aa_messages_at_night")];
+	if (!doc[F("aa_melodies_at_night")].isNull()) aas.melodies_at_night = doc[F("aa_melodies_at_night")];
+	if (!doc[F("aa_telegram_messages")].isNull()) aas.telegram_messages = doc[F("aa_telegram_messages")];
+	if (!doc[F("aa_state")].isNull()) aas.state = doc[F("aa_state")];
+	if (!doc[F("aa_alert_level")].isNull()) aas.alert_level = doc[F("aa_alert_level")];
+	if (!doc[F("aa_threat_flags")].isNull()) aas.threat_flags = doc[F("aa_threat_flags")];
+	if (doc[F("aa_color_yellow")].is<const char*>()) aas.color_yellow = StringConverters::text_to_color(doc[F("aa_color_yellow")]);
+	if (doc[F("aa_color_red")].is<const char*>()) aas.color_red = StringConverters::text_to_color(doc[F("aa_color_red")]);
+	for (uint8_t i = 0; i < 13; i++) {
+		String enabledKey = String(F("aa_threat_enabled_")) + i;
+		String textKey = String(F("aa_threat_text_")) + i;
+		String colorKey = String(F("aa_threat_color_")) + i;
+		String melodyKey = String(F("aa_threat_melody_")) + i;
+		if (!doc[enabledKey].isNull()) aas.threat_enabled[i] = doc[enabledKey];
+		if (doc[textKey].is<const char*>()) aas.threat_text[i] = doc[textKey].as<String>();
+		if (doc[colorKey].is<const char*>()) aas.threat_color[i] = StringConverters::text_to_color(doc[colorKey]);
+		if (!doc[melodyKey].isNull()) aas.threat_melody[i] = doc[melodyKey];
+	}
+
+	LOG(println, PSTR("Security config loaded."));
+	return true;
+}
+
+bool save_config_security() {
+
+	JsonDocument doc; // временный буфер под объект json
+
+	doc[F("sec_enable")] = sec_enable;
+	doc[F("sec_curFile")] = sec_curFile;
+	doc[F("aa_enable")] = aas.enable;
+	doc[F("aa_region")] = aas.region;
+	doc[F("aa_district")] = aas.district;
+	doc[F("aa_city")] = aas.city;
+	doc[F("aa_location_id")] = aas.location_id;
+	doc[F("aa_client_id")] = aas.client_id;
+	doc[F("aa_text_on")] = aas.text_on;
+	doc[F("aa_text_off")] = aas.text_off;
+	doc[F("aa_color_mode")] = aas.color_mode;
+	doc[F("aa_color_mode_on")] = aas.color_mode_on;
+	doc[F("aa_color_mode_off")] = aas.color_mode_off;
+	doc[F("aa_color")] = StringConverters::color_to_text(aas.color);
+	doc[F("aa_color_on")] = StringConverters::color_to_text(aas.color_on);
+	doc[F("aa_color_off")] = StringConverters::color_to_text(aas.color_off);
+	doc[F("aa_melody_on")] = aas.melody_on;
+	doc[F("aa_melody_off")] = aas.melody_off;
+	doc[F("aa_volume")] = aas.volume;
+	doc[F("aa_messages_at_night")] = aas.messages_at_night;
+	doc[F("aa_melodies_at_night")] = aas.melodies_at_night;
+	doc[F("aa_telegram_messages")] = aas.telegram_messages;
+	doc[F("aa_state")] = aas.state;
+	doc[F("aa_alert_level")] = aas.alert_level;
+	doc[F("aa_threat_flags")] = aas.threat_flags;
+	doc[F("aa_color_yellow")] = StringConverters::color_to_text(aas.color_yellow);
+	doc[F("aa_color_red")] = StringConverters::color_to_text(aas.color_red);
+	for (uint8_t i = 0; i < 13; i++) {
+		doc[String(F("aa_threat_enabled_")) + i] = aas.threat_enabled[i];
+		doc[String(F("aa_threat_text_")) + i] = aas.threat_text[i];
+		doc[String(F("aa_threat_color_")) + i] = StringConverters::color_to_text(aas.threat_color[i]);
+		doc[String(F("aa_threat_melody_")) + i] = aas.threat_melody[i];
+	}
+	doc[F("logs_count")] = SEC_LOG_COUNT;
+
+	if (!save_json_file("/security.json", doc, "security config")) return false;
+	delay(2);
+
+	LOG(println, PSTR("Security config saved."));
+	return true;
+}
+
+// чтение последних cnt строк лога
+String read_log_file(int16_t cnt) {
+
+	// всего надо отдать cnt последних строк.
+	// Если файл только начал писаться, то надо показать последние записи предыдущего файла
+	// сначала считывается предыдущий файл
+	int16_t cur = 0;
+	int16_t aCnt = 0;
+	char aStr[cnt][SEC_LOG_MAX];
+	uint8_t prevFile = sec_curFile > 0 ? sec_curFile-1: SEC_LOG_COUNT-1; // вычисление предыдущего лог-файла
+	char fileName[32];
+	sprintf_P(fileName, SEC_LOG_FILE, prevFile);
+	File logFile = LittleFS.open(fileName, "r");
+	if(logFile) {
+		while(logFile.available()) {
+			strncpy(aStr[cur], logFile.readStringUntil('\n').c_str(), SEC_LOG_MAX); // \r\n
+			cur = (cur+1) % cnt;
+			aCnt++;
+		}
+	}
+	logFile.close();
+	// теперь считывается текущий файл
+	sprintf_P(fileName, SEC_LOG_FILE, sec_curFile);
+	logFile = LittleFS.open(fileName, "r");
+	if(logFile) {
+		while(logFile.available()) {
+			strncpy(aStr[cur], logFile.readStringUntil('\n').c_str(), SEC_LOG_MAX);
+			cur = (cur+1) % cnt;
+			aCnt++;
+		}
+	}
+	logFile.close();
+	// теперь надо склеить массив в одну строку и отдать назад
+	String str = "";
+	char *ptr;
+	for(int16_t i = min(aCnt,cnt); i > 0; i--) {
+		cur = cur > 0 ? cur-1: cnt-1;
+		ptr = aStr[cur] + strlen(aStr[cur]) - 1;
+		strcpy(ptr, "\n"); // замена последнего символа на url-код склейки строк (%0A)
+		str += aStr[cur];
+	}
+	return str;
+}
+
+void save_log_file(uint8_t mt) {
+
+	char fileName[32];
+	sprintf_P(fileName, SEC_LOG_FILE, sec_curFile);
+	File logFile = LittleFS.open(fileName, "a");
+	if (!logFile) {
+		// не получилось открыть файл на дополнение
+		LOG(println, PSTR("Failed to open log file"));
+		return;
+	}
+	// проверка, не превышен ли лимит размера файла, если да, то открыть второй файл.
+	size_t size = logFile.size();
+	if (size > SEC_LOG_SIZE) {
+		LOG(println, PSTR("Log file size is too large, switch file"));
+		logFile.close();
+		sec_curFile = (sec_curFile+1) % SEC_LOG_COUNT;
+		save_config_security();
+		sprintf_P(fileName, SEC_LOG_FILE, sec_curFile);
+		logFile = LittleFS.open(fileName, "w");
+		if (!logFile) {
+			// ошибка создания файла
+			LOG(println, PSTR("Failed to open new log file"));
+			return;
+		}
+	}
+	// составление строки которая будет занесена в файл
+	char str[SEC_LOG_MAX];
+	tm t = getTime();
+	const char *lm = nullptr;
+	switch (mt)	{
+		case SEC_TEXT_DISABLE: lm = PSTR("Stop."); break;
+		case SEC_TEXT_ENABLE: lm = PSTR("Start."); break;
+		case SEC_TEXT_MOVE: lm = PSTR("Move!"); break;
+		case SEC_TEXT_BRIGHTNESS: lm = PSTR("Brightness!"); break;
+		case SEC_TEXT_BOOT: lm = PSTR("Boot clock"); break;
+		case SEC_TEXT_POWERED: lm = PSTR("Power is ON"); break;
+		case SEC_TEXT_POWEROFF: lm = PSTR("Power is OFF"); break;
+	}
+	snprintf_P(str, SEC_LOG_MAX, PSTR("%04u-%02u-%02u %02u:%02u:%02u : %s"), t.tm_year +1900, t.tm_mon +1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec, lm);
+
+	LOG(println, str);
+	logFile.println(str);
+
+	logFile.flush();
+	logFile.close();
+	delay(2);
+}
+
+// чтение конфигурации сервера цитат
+bool load_config_quote() {
+
+	File configFile = LittleFS.open(F("/quote.json"), "r");
+	if (!configFile) {
+		// если файл не найден  
+		LOG(println, PSTR("Failed to open quote config file"));
+		return false;
+	}
+
+	JsonDocument doc; // временный буфер под объект json
+
+	DeserializationError error = deserializeJson(doc, configFile);
+	configFile.close();
+
+	// Test if parsing succeeds.
+	if (error) {
+		LOG(printf_P, PSTR("deserializeJson() failed: %s\n"), error.c_str());
+		return false;
+	}
+
+	qs.enabled = doc[F("enabled")];
+	qs.period = doc[F("period")];
+	qs.update = doc[F("update")];
+	qs.color_mode = doc[F("color_mode")];
+	qs.color = StringConverters::text_to_color(doc[F("color")]);
+	qs.server = doc[F("server")];
+	qs.lang = doc[F("lang")];
+	qs.url = doc[F("url")].as<String>();
+	qs.params = doc[F("params")].as<String>();
+	qs.method = doc[F("method")];
+	qs.type = doc[F("type")];
+	qs.quote_field = doc[F("quote_field")].as<String>();
+	qs.author_field = doc[F("author_field")].as<String>();
+
+	quoteUpdateTimer.setInterval(900000U * (qs.update+1));
+	messages[MESSAGE_QUOTE].timer.setInterval(1000U * qs.period);
+	return true;
+}
+
+// сохранение настроек сервера цитат
+void save_config_quote() {
+
+	JsonDocument doc; // временный буфер под объект json
+
+	doc[F("enabled")] = qs.enabled;
+	doc[F("period")] = qs.period;
+	doc[F("update")] = qs.update;
+	doc[F("color_mode")] = qs.color_mode;
+	doc[F("color")] = StringConverters::color_to_text(qs.color);
+	doc[F("server")] = qs.server;
+	doc[F("lang")] = qs.lang;
+	doc[F("url")] = qs.url;
+	doc[F("params")] = qs.params;
+	doc[F("method")] = qs.method;
+	doc[F("type")] = qs.type;
+	doc[F("quote_field")] = qs.quote_field;
+	doc[F("author_field")] = qs.author_field;
+
+	File configFile = LittleFS.open(F("/quote.json"), "w"); // открытие файла на запись
+	if (!configFile) {
+		LOG(println, PSTR("Failed to open quote config file for writing"));
+		return;
+	}
+	serializeJson(doc, configFile); // Записываем строку json в файл
+	configFile.flush();
+	configFile.close(); // не забыть закрыть файл
+	delay(4);
+
+	LOG(println, PSTR("Quote config saved."));
+}
+
+static void apply_weather_settings(JsonVariantConst settings) {
+	StringConverters cv;
+	ws.sensors = settings[F("sensors")];
+	ws.term_period = settings[F("term_period")];
+	ws.term_color_mode = settings[F("term_color_mode")];
+	ws.term_color = cv.text_to_color(settings[F("term_color")]);
+	ws.tiny_term = settings[F("tiny_term")];
+	ws.term_cor = settings[F("term_cor")];
+	ws.bar_cor = settings[F("bar_cor")];
+	ws.hum_cor = settings[F("hum_cor")];
+	ws.term_pool = settings[F("term_pool")];
+	ws.weather = settings[F("weather")];
+	ws.sync_weather_period = settings[F("sync_weather_period")];
+	ws.show_weather_period = settings[F("show_weather_period")];
+	ws.color_mode = settings[F("color_mode")];
+	ws.color = cv.text_to_color(settings[F("color")]);
+	ws.weather_icon = settings[F("weather_icon")];
+	ws.weather_code = settings[F("weather_code")];
+	ws.temperature = settings[F("temperature")];
+	ws.a_temperature = settings[F("a_temperature")];
+	ws.humidity = settings[F("humidity")];
+	ws.cloud = settings[F("cloud")];
+	ws.pressure = settings[F("pressure")];
+	ws.wind_speed = settings[F("wind_speed")];
+	ws.wind_direction = settings[F("wind_direction")];
+	ws.wind_direction2 = settings[F("wind_direction2")];
+	ws.wind_gusts = settings[F("wind_gusts")];
+	ws.pressure_dir = settings[F("pressure_dir")];
+	ws.altitude = settings[F("altitude")];
+	ws.forecast = settings[F("forecast")];
+	ws.forecast_days = settings[F("forecast_days")];
+	ws.sync_forecast_period = settings[F("sync_forecast_period")];
+	ws.show_forecast_period = settings[F("show_forecast_period")];
+	ws.color_modeF = settings[F("color_modeF")];
+	ws.colorF = cv.text_to_color(settings[F("colorF")]);
+	ws.weather_iconF = settings[F("weather_iconF")];
+	ws.weather_codeF = settings[F("weather_codeF")];
+	ws.temperatureF = settings[F("temperatureF")];
+	ws.wind_speedF = settings[F("wind_speedF")];
+	ws.wind_directionF = settings[F("wind_directionF")];
+	ws.u_t = settings[F("u_t")];
+	ws.u_p = settings[F("u_p")];
+	ws.u_v = settings[F("u_v")];
+}
+
+// чтение конфигурации сервера погоды
+bool load_config_weather() {
+	File mainConfig = LittleFS.open(F("/config.json"), "r");
+	if (mainConfig) {
+		JsonDocument mainDoc;
+		if (!deserializeJson(mainDoc, mainConfig) && mainDoc[F("weather_settings")].is<JsonObject>()) {
+			mainConfig.close();
+			apply_weather_settings(mainDoc[F("weather_settings")]);
+			showTermTimer.setInterval(1000U * ws.term_period);
+			syncWeatherTimer.setInterval(60000U * ws.sync_weather_period);
+			messages[MESSAGE_WEATHER].timer.setInterval(1000U * ws.show_weather_period);
+			syncForecastTimer.setInterval(3600000U * ws.sync_forecast_period);
+			messages[MESSAGE_FORECAST].timer.setInterval(1000U * ws.show_forecast_period);
+			LOG(println, PSTR("Weather config loaded from main config."));
+			return true;
+		}
+		mainConfig.close();
+	}
+
+	File configFile = LittleFS.open(F("/weather.json"), "r");
+	if (!configFile) {
+		// если файл не найден  
+		LOG(println, PSTR("Failed to open weather config file"));
+		return false;
+	}
+
+	JsonDocument doc; // временный буфер под объект json
+
+	DeserializationError error = deserializeJson(doc, configFile);
+	configFile.close();
+
+	// Test if parsing succeeds.
+	if (error) {
+		LOG(printf_P, PSTR("Weather config deserialize failed: %s\n"), error.c_str());
+		return false;
+	}
+
+	apply_weather_settings(doc.as<JsonVariantConst>());
+
+	showTermTimer.setInterval(1000U * ws.term_period);
+	syncWeatherTimer.setInterval(60000U * ws.sync_weather_period);
+	messages[MESSAGE_WEATHER].timer.setInterval(1000U * ws.show_weather_period);
+	syncForecastTimer.setInterval(3600000U * ws.sync_forecast_period);
+	messages[MESSAGE_FORECAST].timer.setInterval(1000U * ws.show_forecast_period);
+
+	LOG(println, PSTR("Weather config loaded."));
+	return true;
+}
+
+// сохранение настроек сервера погоды
+void save_config_weather() {
+	StringConverters cv;
+	JsonDocument doc; // временный буфер под объект json
+
+	doc[F("sensors")] = ws.sensors;
+	doc[F("term_period")] = ws.term_period;
+	doc[F("term_color_mode")] = ws.term_color_mode;
+	doc[F("term_color")] = cv.color_to_text(ws.term_color);
+	doc[F("tiny_term")] = ws.tiny_term;
+	doc[F("term_cor")] = ws.term_cor;
+	doc[F("bar_cor")] = ws.bar_cor;
+	doc[F("hum_cor")] = ws.hum_cor;
+	doc[F("term_pool")] = ws.term_pool;
+	doc[F("weather")] = ws.weather;
+	doc[F("sync_weather_period")] = ws.sync_weather_period;
+	doc[F("show_weather_period")] = ws.show_weather_period;
+	doc[F("color_mode")] = ws.color_mode;
+	doc[F("color")] = cv.color_to_text(ws.color);
+	doc[F("weather_icon")] = ws.weather_icon;
+	doc[F("weather_code")] = ws.weather_code;
+	doc[F("temperature")] = ws.temperature;
+	doc[F("a_temperature")] = ws.a_temperature;
+	doc[F("humidity")] = ws.humidity;
+	doc[F("cloud")] = ws.cloud;
+	doc[F("pressure")] = ws.pressure;
+	doc[F("wind_speed")] = ws.wind_speed;
+	doc[F("wind_direction")] = ws.wind_direction;
+	doc[F("wind_direction2")] = ws.wind_direction2;
+	doc[F("wind_gusts")] = ws.wind_gusts;
+	doc[F("pressure_dir")] = ws.pressure_dir;
+	doc[F("altitude")] = ws.altitude;
+	doc[F("forecast")] = ws.forecast;
+	doc[F("forecast_days")] = ws.forecast_days;
+	doc[F("sync_forecast_period")] = ws.sync_forecast_period;
+	doc[F("show_forecast_period")] = ws.show_forecast_period;
+	doc[F("color_modeF")] = ws.color_modeF;
+	doc[F("colorF")] = cv.color_to_text(ws.colorF);
+	doc[F("weather_iconF")] = ws.weather_iconF;
+	doc[F("weather_codeF")] = ws.weather_codeF;
+	doc[F("temperatureF")] = ws.temperatureF;
+	doc[F("wind_speedF")] = ws.wind_speedF;
+	doc[F("wind_directionF")] = ws.wind_directionF;
+	doc[F("u_t")] = ws.u_t;
+	doc[F("u_p")] = ws.u_p;
+	doc[F("u_v")] = ws.u_v;
+
+	File configFile = LittleFS.open(F("/weather.json"), "w"); // открытие файла на запись
+	if (!configFile) {
+		LOG(println, PSTR("Failed to open weather config file for writing"));
+		return;
+	}
+	serializeJson(doc, configFile); // Записываем строку json в файл
+	configFile.flush();
+	configFile.close(); // не забыть закрыть файл
+	delay(4);
+
+	LOG(println, PSTR("Weather config saved."));
+}
+
+// чтение конфигурации кукушки
+bool load_config_cuckoo() {
+
+	File configFile = LittleFS.open(F("/cuckoo.json"), "r");
+	if (!configFile) {
+		// если файл не найден  
+		LOG(println, PSTR("Failed to open cuckoo config file"));
+		return false;
+	}
+
+	JsonDocument doc; // временный буфер под объект json
+
+	DeserializationError error = deserializeJson(doc, configFile);
+	configFile.close();
+
+	// Test if parsing succeeds.
+	if (error) {
+		LOG(printf_P, PSTR("deserializeJson() failed: %s\n"), error.c_str());
+		return false;
+	}
+
+	cs.enable = doc[F("enable")];
+	cs.folder = doc[F("folder")];
+	cs.zero = doc[F("zero")];
+	cs.volume = doc[F("vol")];
+	cs.cuckoo = doc[F("cuckoo")];
+	if (!doc[F("start_time")].isNull()) cs.start_time = doc[F("start_time")];
+	if (!doc[F("end_time")].isNull()) cs.end_time = doc[F("end_time")];
+
+	return true;
+}
+
+// сохранение настроек сервера погоды
+void save_config_cuckoo() {
+
+	JsonDocument doc; // временный буфер под объект json
+
+	doc[F("enable")] = cs.enable;
+	doc[F("folder")] = cs.folder;
+	doc[F("zero")] = cs.zero;
+	doc[F("vol")] = cs.volume;
+	doc[F("cuckoo")] = cs.cuckoo;
+	doc[F("start_time")] = cs.start_time;
+	doc[F("end_time")] = cs.end_time;
+
+	File configFile = LittleFS.open(F("/cuckoo.json"), "w"); // открытие файла на запись
+	if (!configFile) {
+		LOG(println, PSTR("Failed to open cuckoo config file for writing"));
+		return;
+	}
+	serializeJson(doc, configFile); // Записываем строку json в файл
+	configFile.flush();
+	configFile.close(); // не забыть закрыть файл
+	delay(4);
+
+	LOG(println, PSTR("Weather config saved."));
+}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Maintenance clock</title>
+		<style>
+			div#shadow {background-color:rgba(0,0,0,0.8); z-index:2000; width:100%; height:100%; position:absolute; left:0; top:0;}
+			div#shadow div {position: absolute; top: 50%; transform: translate(-50%, -50%); left: 50%; margin-right: -50%; font-size: x-large; color: yellow;}
+		</style>
+		<link rel="stylesheet" href="styles.css?v=20261228">
+		<link rel="icon" href="favicon.ico">
+		<script src="functions.js?v=13" type="text/javascript" encoding="UTF-8"></script>
+		<script type="text/javascript" encoding="UTF-8">
+			var conf_txt = [
+				"Are you sure you want to delete ALL settings?", // 0
+				"Are you sure you want to delete clock settings?", // 1
+				"Are you sure you want to delete alarm settings?", // 2
+				"Are you sure you want to delete ticker settings?", // 3
+				"Are you sure you want to delete quotes settings?", // 4
+				"Are you sure you want to delete weather settings?", // 5
+				"Are you sure you want to delete Telegram/security settings?", // 6
+				"Are you sure you want to delete log?", // 7
+				"To delete WiFi settings, you need to press the button five times, then confirm with a triple press, then connect to WiFi ClockAP and select another network." // 8
+			];
+		</script>
+	</head>
+	<body>
+		<div class="head">
+			<span i18="clock_ctrl">Clock control</span>
+			<div i18="am_delete">Delete settings</div>
+		</div>
+		<div class="menu">
+            <a href="clear?t=5" onclick="return confirm(conf_txt[5])" i18="cl_weather">Delete weather settings?</a>
+            <a href="clear?t=4" onclick="return confirm(conf_txt[4])" i18="cl_quotes">Delete quote settings?</a>
+            <a href="clear?t=3" onclick="return confirm(conf_txt[3])" i18="cl_ticker">Delete ticker settings?</a>
+            <a href="clear?t=2" onclick="return confirm(conf_txt[2])" i18="cl_alarm">Delete alarm settings?</a>
+            <a href="clear?t=1" onclick="return confirm(conf_txt[1])" i18="cl_watch">Delete clock settings?</a>
+            <a href="clear?t=6" onclick="return confirm(conf_txt[6])" i18="cl_security">Delete security settings?</a>
+            <a href="clear?t=7" onclick="return confirm(conf_txt[7])" i18="cl_log">Delete security log?</a>
+            <a href="#" onclick="return alert(conf_txt[8])" i18="cl_wifi">Delete WiFi settings?</a>
+			<br>
+            <a href="clear?t=96" onclick="return confirm(conf_txt[0])" i18="cl_all">Delete all settings?</a>
+		</div>
+		<div class="footer">
+			<a href="maintenance.html" i18="return">Return</a>
+		</div>
+		<div id="shadow"><div>Loading...</div></div>
+	</body>
+<script type="text/javascript" encoding="UTF-8">
+function change_warnings(info) {
+	if( info.lang != "en" ) {
+		ajaxRequest("clear_"+info.lang+".json","GET",null, (ajaxResp) => {
+			conf_txt = JSON.parse(ajaxResp.responseText);
+		}, dummy);
+	}
+}
+function start() {
+	if (typeof ajaxRequest !== "undefined") {
+		localization(change_warnings, ()=> {$g("shadow").style.display = "none";});
+	} else setTimeout(start, 100);
+}
+start();
+</script>
+</html>

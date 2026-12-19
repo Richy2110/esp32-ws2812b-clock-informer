@@ -1,0 +1,264 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                 ДОБАВЛЕНИЕ УРОВНЕЙ ТРЕВОГИ (ЖЕЛТАЯ/КРАСНАЯ)              ║
+║                              СТАТУС ВЫПОЛНЕНИЯ                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+
+✅ ВЫПОЛНЕНО:
+════════════════════════════════════════════════════════════════════════════
+
+1. ✅ Переводы добавлены
+   • Файл: include/webClient_translation.h
+   • Добавлены переводы на 3 языка (EN, RU, UA)
+   • txt_alert_no, txt_alert_yellow, txt_alert_red
+   • txt_alert_level, txt_region
+   
+   Переводы:
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   АНГЛИЙСКИЙ:        РУССКИЙ:               УКРАИНСКИЙ:
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   No alert        → Нет тревоги        → Немає тривоги
+   Yellow alert    → Жёлтая тревога     → Жовта тривога
+   Red alert       → Красная тревога    → Червона тривога
+   Alert level:    → Уровень тревоги:   → Рівень тривоги:
+   Region:         → Регион:            → Регіон:
+
+
+⚠️  ЕЩЕ НУЖНО СДЕЛАТЬ:
+════════════════════════════════════════════════════════════════════════════
+
+Выполнены следующие шаги (в указанном порядке):
+
+□ ШАГ 1: Обновить структуру Air_Alert_Settings
+  Файл: include/define_vars.h
+  Строка: ~220 (найти struct Air_Alert_Settings)
+  
+  Добавить перед закрывающей скобкой }:
+  ───────────────────────────────────────
+  uint32_t color_yellow = 0xFFFF00;    // желтый цвет
+  uint32_t color_red = 0xFF0000;       // красный цвет
+  uint8_t alert_level = 0;             // уровень (0=нет, 1=жел, 2=красная)
+  
+  Скопируйте эти 3 строки перед };
+  Индентация ВАЖНА! (используйте tab)
+
+
+□ ШАГ 2: Добавить переменную в main.cpp
+  Файл: src/main.cpp
+  Строка: ~20
+  
+  После: bool airAlertAnnounceOnBoot = true;
+  Добавить:
+  ───────────────────────────────────────
+  bool airAlertFirstBoot = true;
+  
+  Это флаг для показа статуса при включении
+
+
+□ ШАГ 3: Показ статуса при включении
+  Файл: src/main.cpp
+  Найти: где обрабатывается airAlertTimer
+  Строка: ~в главном цикле loop()
+  
+  После airAlertUpdate() добавить код (смотри ADD_ALERT_LEVELS_GUIDE.txt)
+
+
+□ ШАГ 4: Определение уровня тревоги
+  Файл: src/webClient.cpp
+  Функция: uint8_t airAlertUpdate
+  Строка: ~732 (после парсинга JSON)
+  
+  Заменить:
+  ────────
+  currentState = kv.value().as<bool>();
+  
+  На:
+  ───
+  if (kv.value().as<bool>()) {
+      aas.alert_level = 2;  // красная тревога
+  } else {
+      aas.alert_level = 0;  // нет тревоги
+  }
+  currentState = (aas.alert_level > 0);
+
+
+□ ШАГ 5: Выбор цвета по уровню
+  Файл: src/webClient.cpp
+  В функции airAlertUpdate
+  
+  Когда устанавливается цвет светодиодов:
+  ──────────────────────────────────────
+  uint32_t alertColor = aas.color_off;
+  if (aas.alert_level == 1) {
+      alertColor = aas.color_yellow;
+  } else if (aas.alert_level == 2) {
+      alertColor = aas.color_red;
+  }
+  // Использовать alertColor вместо aas.color_on
+
+
+□ ШАГ 6: Web интерфейс - цвета
+  Файл: data/settings.html
+  Раздел: Air Alerts
+  
+  Найти:
+  ──────
+  <input type="color" name="air_color_on"
+  <input type="color" name="air_color_off"
+  
+  Добавить после них:
+  ──────────────────
+  <input type="color" name="air_color_yellow" value="#FFFF00">
+  <input type="color" name="air_color_red" value="#FF0000">
+
+
+□ ШАГ 7: Web интерфейс - обработка
+  Файл: data/functions.js
+  
+  Найти где обрабатываются air_color_* параметры
+  
+  Добавить:
+  ────────
+  if (p.startsWith("air_color_yellow")) {
+      air_color_yellow = JSON.parse(urlParams.get(p));
+  }
+  if (p.startsWith("air_color_red")) {
+      air_color_red = JSON.parse(urlParams.get(p));
+  }
+
+
+📋 БЫСТРЫЙ ЧЕКЛИСТ
+════════════════════════════════════════════════════════════════════════════
+
+Копируйте и пастируйте этот код в указанные места:
+
+ФАЙЛ: include/define_vars.h (ШАГ 1)
+────────────────────────────────────
+	uint32_t color_yellow = 0xFFFF00;    // цвет для желтого уровня
+	uint32_t color_red = 0xFF0000;       // цвет для красного уровня
+	uint8_t alert_level = 0;             // уровень тревоги (0=нет, 1=желтая, 2=красная)
+
+
+ФАЙЛ: src/main.cpp (ШАГ 2)
+──────────────────────────
+bool airAlertFirstBoot = true;
+
+
+ФАЙЛ: src/main.cpp (ШАГ 3) - добавить после airAlertUpdate()
+─────────────────────────────────────────────────────────────
+if (airAlertFirstBoot && !screenIsFree) {
+	airAlertFirstBoot = false;
+	temp_text& msg = messages[MESSAGE_AIRALERT];
+	msg.text = txt_region[gs.language];
+	msg.text += " " + aas.region;
+	msg.count = 1;
+	delay(3000);
+	msg.text = txt_alert_level[gs.language];
+	msg.text += " ";
+	if (aas.alert_level == 0) msg.text += txt_alert_no[gs.language];
+	else if (aas.alert_level == 1) msg.text += txt_alert_yellow[gs.language];
+	else if (aas.alert_level == 2) msg.text += txt_alert_red[gs.language];
+	msg.count = 1;
+}
+
+
+ФАЙЛ: src/webClient.cpp (ШАГ 4) - вместо currentState = kv.value().as<bool>();
+──────────────────────────────────────────────────────────────────────────────
+if (kv.value().as<bool>()) {
+	aas.alert_level = 2;
+} else {
+	aas.alert_level = 0;
+}
+currentState = (aas.alert_level > 0);
+
+
+ФАЙЛ: src/webClient.cpp (ШАГ 5) - когда устанавливается цвет
+─────────────────────────────────────────────────────────────
+uint32_t alertColor = aas.color_off;
+if (aas.alert_level == 1) alertColor = aas.color_yellow;
+else if (aas.alert_level == 2) alertColor = aas.color_red;
+// Теперь использовать alertColor вместо aas.color_on
+
+
+ФАЙЛ: data/settings.html (ШАГ 6)
+────────────────────────────────
+<input type="color" name="air_color_yellow" value="#FFFF00" title="Yellow level">
+<input type="color" name="air_color_red" value="#FF0000" title="Red level">
+
+
+ФАЙЛ: data/functions.js (ШАГ 7)
+───────────────────────────────
+if (p.startsWith("air_color_yellow")) air_color_yellow = JSON.parse(urlParams.get(p));
+if (p.startsWith("air_color_red")) air_color_red = JSON.parse(urlParams.get(p));
+
+
+⏱️  ВРЕМЯ ВЫПОЛНЕНИЯ
+════════════════════════════════════════════════════════════════════════════
+
+Шаг 1: 2 минуты (добавить 3 строки в структуру)
+Шаг 2: 1 минута  (добавить 1 строку)
+Шаг 3: 3 минуты  (найти место и добавить код)
+Шаг 4: 2 минуты  (заменить 1 строку на 4)
+Шаг 5: 2 минуты  (добавить выбор цвета)
+Шаг 6: 1 минута  (добавить 2 строки в HTML)
+Шаг 7: 1 минута  (добавить 2 строки в JS)
+
+ИТОГО: ~12 минут работы
+
+
+🧪 ПОСЛЕ ВЫПОЛНЕНИЯ ВСЕХ ШАГОВ
+════════════════════════════════════════════════════════════════════════════
+
+1. Скомпилировать:
+   pio run -e esp32
+
+2. Загрузить:
+   pio run -e esp32 --target upload
+
+3. При включении должны увидеть:
+   • Регион: "Київська область" (ваш выбранный регион)
+   • Уровень: "Red alert" / "Yellow alert" / "No alert"
+   
+   НА ТРЕХ ЯЗЫКАХ в зависимости от gs.language!
+
+4. Светодиоды:
+   • Желтые (0xFFFF00) при alert_level == 1
+   • Красные (0xFF0000) при alert_level == 2
+   • Зеленые или выключены при alert_level == 0
+
+5. Web интерфейс (Settings → Air Alerts):
+   • Новые кнопки выбора цвета для yellow и red
+   • Могут выбрать свои цвета
+
+
+💡 ПРИМЕЧАНИЕ
+════════════════════════════════════════════════════════════════════════════
+
+Текущий JAAM API v3 возвращает только boolean (true/false).
+Поэтому:
+  • alert_level 1 (желтая) - пока не используется
+  • alert_level 2 (красная) - когда API возвращает true
+  • alert_level 0 (нет) - когда API возвращает false
+
+Для использования желтого уровня нужно:
+  1. Переключиться на JAAM API v2 (подробнее) или
+  2. Добавить локальную логику определения
+  3. Добавить ручной выбор уровня в настройках
+
+
+📚 ДОПОЛНИТЕЛЬНО
+════════════════════════════════════════════════════════════════════════════
+
+Если хотите желтый уровень с правильной логикой:
+• Используйте JAAM API v2 вместо v3 (больше информации о тревогах)
+• Парсируйте более подробный JSON ответ
+• Определяйте уровень на основе типа тревоги
+
+Пока что это можно сделать в будущей версии!
+
+
+════════════════════════════════════════════════════════════════════════════
+Дата: 2026-11-29
+Версия: 1.0
+Переводы: ✅ ЭТА ЧАСТЬ УЖЕ ГОТОВА
+════════════════════════════════════════════════════════════════════════════

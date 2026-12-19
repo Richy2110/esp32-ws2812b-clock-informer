@@ -1,0 +1,310 @@
+# JAAM Regional Alerts Fix - Compilation & Testing Guide
+
+## Step 1: Verify Changes
+
+The following files have been modified:
+
+### src/webClient.cpp
+- **Lines 798-813**: Modified packet handler to store all regions
+- **Lines 1024-1041**: Added 3 new helper functions
+
+**To view changes:**
+```bash
+# Check modified sections
+grep -n "airAlertRegionStateClear\|airAlertRegionStateAdd" src/webClient.cpp
+grep -n "airAlertRegionStateGetAllFlags\|airAlertRegionStateGetAllId\|airAlertRegionStateGetLevel" src/webClient.cpp
+```
+
+### src/web.cpp  
+- **Line 113**: Function declaration
+- **Line 192**: Route registration
+- **Lines 538-554**: New endpoint implementation
+
+**To view changes:**
+```bash
+grep -n "airalert_regions" src/web.cpp
+```
+
+### include/webClient.h
+- **Lines 32-34**: Added function declarations
+
+**To view changes:**
+```bash
+grep -n "airAlertRegionStateGetLevel\|airAlertRegionStateGetAllFlags\|airAlertRegionStateGetAllId" include/webClient.h
+```
+
+## Step 2: Compilation
+
+### Using PlatformIO (VS Code)
+1. Open project in VS Code with PlatformIO extension
+2. Click the PlatformIO icon (alien head) in left sidebar
+3. Under "Quick Access", click "Build"
+4. Wait for compilation to complete
+
+**Expected output:**
+```
+Building .pio/build/esp8266/firmware.elf
+Linking .pio/build/esp8266/firmware.elf
+Checking size .pio/build/esp8266/firmware.elf
+Memory Usage: 
+...
+=== [SUCCESS] ===
+```
+
+### Using Command Line
+```bash
+# For ESP8266 (default)
+platformio run -e esp8266
+
+# For ESP32
+platformio run -e esp32
+
+# For ESP32-C3
+platformio run -e esp32c3
+
+# Clean before building if needed
+platformio run --target clean
+platformio run -e esp8266
+```
+
+### Expected Compilation Time
+- First build: 2-5 minutes (may download dependencies)
+- Incremental build: 30-60 seconds
+
+### Common Issues
+
+**Error: "platformio not found"**
+```bash
+# Install via pip
+pip install platformio
+```
+
+**Error: "compiler not found"**
+- Restart VS Code
+- Clear .pio folder and rebuild
+
+**Warning: "FreeRTOS for single core..."**
+- Normal for ESP8266, can ignore
+
+## Step 3: Upload to Device
+
+### Using PlatformIO (VS Code)
+1. Connect USB cable to device
+2. Click PlatformIO icon → "Quick Access" → "Upload"
+3. Wait for upload to complete
+
+### Using Command Line
+```bash
+# Auto-detect port
+platformio run -e esp8266 --target upload
+
+# Specify port (Windows)
+platformio run -e esp8266 --target upload -p COM3
+
+# Specify port (Linux/Mac)
+platformio run -e esp8266 --target upload -p /dev/ttyUSB0
+```
+
+## Step 4: Verify Operation
+
+### 1. Check WebSocket Connection
+```bash
+# Monitor device output (shows WebSocket events)
+platformio device monitor -b 115200
+
+# Look for messages like:
+# "Connecting to JAAM WebSocket"
+# "JAAM WebSocket connected" 
+```
+
+### 2. Test New Endpoint
+
+**Get current regional status:**
+```bash
+# Using curl
+curl http://192.168.1.100/airalert_regions | jq .
+
+# Or using Python
+python3 -c "
+import requests, json
+r = requests.get('http://192.168.1.100/airalert_regions')
+print(json.dumps(r.json(), indent=2))
+"
+```
+
+**Expected response (after WebSocket connects):**
+```json
+{
+  "ok": 1,
+  "count": 3,
+  "regions": [
+    {"id": 14, "flags": 2048, "level": 1},
+    {"id": 31, "flags": 4096, "level": 2},
+    {"id": 25, "flags": 0, "level": 0}
+  ]
+}
+```
+
+**Expected response (before WebSocket connects):**
+```json
+{
+  "ok": 0,
+  "count": 0,
+  "regions": []
+}
+```
+
+### 3. Compare Old vs New Endpoints
+
+**Old endpoint (unchanged):**
+```bash
+curl http://192.168.1.100/airalert_now
+# Shows only device location: {"ok":1, "alertnow":1, "level":2, ...}
+```
+
+**New endpoint (added):**
+```bash
+curl http://192.168.1.100/airalert_regions
+# Shows all regions: {"ok":1, "count":3, "regions":[...]}
+```
+
+## Step 5: Functional Testing
+
+### Test Case 1: Initial Connection
+1. Restart device (unplug USB or use reset button)
+2. Check endpoint: `curl /airalert_regions`
+3. Should return: `{"ok":0, "count":0, "regions":[]}`
+4. Wait 10-20 seconds for WebSocket connection
+5. Check endpoint again
+6. Should return: `{"ok":1, "count":N, "regions":[...]}`
+
+### Test Case 2: Regional Alert Status
+1. Navigate to JAAM website (https://jaam.net.ua)
+2. Note which regions have yellow/red alerts
+3. Query device endpoint
+4. Verify levels match (1 = yellow, 2 = red)
+5. Verify all regions from JAAM are present
+
+### Test Case 3: Device Location Alert
+1. Check `/airalert_now` endpoint (device location)
+2. Check `/airalert_regions` endpoint (all regions)
+3. The alert for device's location_id should match in both endpoints
+4. Verify `aas.location_id` matches one of the region IDs
+
+## Step 6: Web Interface Integration (Optional)
+
+Create a simple HTML page to visualize regions:
+
+**Save as `data/regions.html`:**
+```html
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Regional Alerts</title>
+    <style>
+        body { font-family: Arial; margin: 20px; }
+        .region { padding: 10px; margin: 5px; border-radius: 5px; }
+        .level-0 { background: #90EE90; } /* Green */
+        .level-1 { background: #FFD700; } /* Yellow */
+        .level-2 { background: #FF4500; } /* Red */
+    </style>
+</head>
+<body>
+    <h1>Regional Alert Status</h1>
+    <div id="status">Loading...</div>
+    
+    <script>
+    async function update() {
+        try {
+            const r = await fetch('/airalert_regions');
+            const d = await r.json();
+            
+            if (!d.ok) {
+                document.getElementById('status').innerHTML = 
+                    '<p>Waiting for JAAM connection...</p>';
+                return;
+            }
+            
+            let html = `<p>Regions: ${d.count}</p>`;
+            d.regions.forEach(r => {
+                const level = r.level;
+                const names = ['✓ Clear', '⚠ Yellow', '🚨 Red'];
+                html += `<div class="region level-${level}">
+                            Region ${r.id}: ${names[level]}
+                         </div>`;
+            });
+            document.getElementById('status').innerHTML = html;
+        } catch(e) {
+            document.getElementById('status').innerHTML = 
+                `<p>Error: ${e.message}</p>`;
+        }
+    }
+    
+    update();
+    setInterval(update, 5000);
+    </script>
+</body>
+</html>
+```
+
+Then access: `http://device.local/regions.html`
+
+## Troubleshooting
+
+### Endpoint returns `"ok": 0`
+- WebSocket hasn't connected yet
+- Wait 10-20 seconds and retry
+- Check device settings → Air Alerts → Enable
+
+### No regions in array
+- Device just connected, hasn't received full state
+- Wait a few more seconds
+- Refresh the page
+
+### Compilation fails
+- Delete `.pio` folder
+- Run: `platformio run --target clean`
+- Rebuild
+
+### Upload fails
+- Check USB cable connection
+- Identify correct COM port: `platformio device list`
+- Use correct port flag: `-p COM3` (Windows) or `-p /dev/ttyUSB0` (Linux)
+
+### Device shows my region as yellow but JAAM website shows red
+- This is a timing issue, not a bug
+- Regional status updates when JAAM sends new packet
+- Device should sync within 30 seconds
+
+## Success Indicators
+
+✅ Compilation succeeds without errors
+✅ Device uploads successfully
+✅ WebSocket connects (see "Connecting to JAAM" in monitor)
+✅ `/airalert_regions` returns `"ok": 1` after connection
+✅ Regions array contains actual data
+✅ Region alert levels match JAAM website
+
+## Next Steps
+
+1. If compilation successful → Proceed to upload
+2. If upload successful → Run functional tests
+3. If tests pass → Integrate into your dashboard/UI
+4. If issues found → Check log output with `platformio device monitor`
+
+## Support
+
+For compilation issues specific to your setup:
+- Check PlatformIO documentation: https://docs.platformio.org
+- Review project platformio.ini configuration
+- Verify board selection matches your device
+
+For JAAM API issues:
+- Refer to JAAM_REGIONS_USAGE.md for endpoint details
+- Check JAAM website for regional status: https://jaam.net.ua
+
+---
+
+**Last Updated**: $(date)
+**Status**: Ready for compilation
+**Estimated Time**: 5-10 minutes

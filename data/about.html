@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>About Clock</title>
+		<link rel="stylesheet" href="styles.css?v=20261228">
+		<link rel="icon" href="favicon.ico">
+		<script src="functions.js?v=13" type="text/javascript" encoding="UTF-8"></script>
+	</head>
+	<body>
+		<div class="head">
+			<span i18="clock_ctrl">Clock control</span>
+			<div i18="a_about">about this clock</div>
+		</div>
+		<div class="content" id="about">
+			<a href="sysinfo.html">System information</a>
+			<h2>WS2812B clock, alert and information center</h2>
+			<p>A multifunctional clock for an addressable WS2812B matrix and ESP8266, ESP32 or ESP32-C3. It displays time and also acts as an alarm clock, ticker, weather station, security system, Telegram client and air-alert monitor.</p>
+			<p>Inspired by <a target="_blank" rel="noopener" href="https://github.com/vvip-68/GyverMatrixWiFi/">GyverMatrixWiFi</a>. Source code: <a target="_blank" rel="noopener" href="https://github.com/SerhiiLe/clock-esp8266-ws2812b">GitHub</a>.</p>
+
+			<h3>Time, date and LED display</h3>
+			<ul>
+				<li>12/24-hour time, NTP synchronization, manual time setup and optional RTC support.</li>
+				<li>More than ten digit styles, selectable colon animations, full or compact date and transition effects.</li>
+				<li>Dedicated <b>Gothic</b> time font and a flowing burgundy-purple-indigo color palette.</li>
+				<li>Solid color, rainbow, per-character colors and Gothic palette for time, date and messages.</li>
+				<li>Night mode, display shutoff, minimum clock display time, matrix rotation and ticker speed.</li>
+				<li>Filtered photoresistor-based automatic brightness, manual mode and capped automatic mode.</li>
+				<li>Brightness boost by time, sunrise/sunset or twilight limits.</li>
+				<li>LED current limit and backup-power behavior.</li>
+			</ul>
+
+			<h3>Alarms, tickers and messages</h3>
+			<ul>
+				<li>Multiple one-time, daily or weekday alarms with melody, text, color and gradual volume increase.</li>
+				<li>Independent tickers with interval, repetition, date/weekday and color.</li>
+				<li>One-time messages through Web, Telegram or HTTP API.</li>
+				<li>Configurable quotes, weather data and a local pressure trend.</li>
+				<li>Cuckoo mode with hourly sounds, configurable folder/files, volume, testing and a schedule that can cross midnight.</li>
+			</ul>
+
+			<h3>Weather and sensors</h3>
+			<ul>
+				<li>Weather, feels-like temperature, humidity, clouds, pressure, wind and forecast.</li>
+				<li>BMP180/BMP280/BME280, AHT10/AHT20 and DS1307/DS3231 modules.</li>
+				<li>Reading correction, units, polling interval and display interval.</li>
+				<li>Network sensors with registration and HTTP control.</li>
+			</ul>
+
+			<h3>JAAM air alerts</h3>
+			<ul>
+				<li>Region, district or city monitoring over a persistent WebSocket with REST fallback.</li>
+				<li>Air, artillery, UAV, missile, aerial-bomb, ballistic, chemical, nuclear and other threat types.</li>
+				<li>Individual text, color, melody and night-mode behavior for every threat type.</li>
+				<li>Telegram queue with retries and separate all-clear notifications.</li>
+				<li>Regional-state storage and current/regional alert APIs.</li>
+			</ul>
+
+			<h3>Telegram and security</h3>
+			<ul>
+				<li>Control and status commands through Telegram.</li>
+				<li>Motion and sudden-light-change notifications, plus security event logging.</li>
+				<li>Private and group chats, allow-listed users, PIN and activation secret.</li>
+				<li>Commands for text, melodies, volume and device status.</li>
+			</ul>
+
+			<h3>Web interface and maintenance</h3>
+			<ul>
+				<li>Responsive Ukrainian, Russian and English interfaces.</li>
+				<li>Five UI themes: dark, light, neon, Gothic Victorian and Sacred Glitch.</li>
+				<li>Theme choice saved in the browser.</li>
+				<li>System information, clock setup, matrix test, configuration reset, reboot and Firmware/Filesystem updates.</li>
+				<li>Wi-Fi configuration portal, mDNS, authentication and FTP.</li>
+			</ul>
+
+			<h3>Physical button</h3>
+			<ol>
+				<li>Show alert status or stop an active alarm.</li>
+				<li>Show the current IP address.</li>
+				<li>Request a confirmed Web-password reset.</li>
+			</ol>
+			<p>A long press opens the button menu; Wi-Fi reset requires confirmation.</p>
+
+			<h3>HTTP API</h3>
+			<ul>
+				<li><code>/show?msg=TEXT&amp;cnt=2&amp;int=30&amp;due=6</code> displays text; <code>due=6</code> selects Gothic colors.</li>
+				<li><code>/registration?pin=SECRET&amp;name=DEVICE</code> registers an external sensor.</li>
+				<li><code>/send?pin=SECRET&amp;msg=TEXT</code> sends text to Telegram.</li>
+				<li><code>/api?pin=SECRET&amp;COMMAND=...</code> controls an external sensor.</li>
+				<li><code>/who</code> returns the clock name.</li>
+				<li><code>/airalert_now</code> and <code>/airalert_regions</code> return alert status.</li>
+			</ul>
+			<p>Only <code>msg</code> is required for <code>/show</code>. Short aliases are <code>m</code>, <code>c</code>, <code>i</code> and <code>d</code>.</p>
+		</div>
+		<div class="footer">
+			<a href="index.html" i18="return">Return</a>
+		</div>
+	</body>
+<script type="text/javascript" encoding="UTF-8">
+function change_content(info) {
+	if( info.lang != "en" ) {
+		ajaxRequest("about_"+info.lang+".txt?v=2","GET",null, (ajaxResp) => {
+			const a = $g("about");
+			if( a ) a.innerHTML = ajaxResp.responseText;
+		}, dummy);
+	}
+}
+function start() {
+	if (typeof ajaxRequest !== "undefined") {
+		localization(change_content, null);
+	} else setTimeout(start, 100);
+}
+start();
+</script>
+</html>

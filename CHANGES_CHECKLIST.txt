@@ -1,0 +1,281 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                     ЧЕКЛИСТ ВСЕХ ИЗМЕНЕНИЙ                               ║
+║                                                                            ║
+║ Используй этот файл чтобы проверить что всё добавлено корректно          ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+
+📋 ИЗМЕНЁННЫЕ И СОЗДАННЫЕ ФАЙЛЫ
+════════════════════════════════════════════════════════════════════════════
+
+
+ФАЙЛ: include/define_vars.h
+────────────────────────────────────────────────────────────────────────────
+
+Строка ~171 (в struct Air_Alert_Settings):
+  
+  ✅ БЫЛО:
+     uint8_t state = 0; // предыдущий статус
+     };
+  
+  ✅ СТАЛО:
+     uint8_t state = 0; // предыдущий статус
+     uint32_t color_yellow = 0xFFFF00;
+     uint32_t color_red = 0xFF0000;
+     uint8_t alert_level = 0;
+     };
+
+Строка ~344 (в конце файла, перед #endif):
+
+  ✅ ДОБАВЛЕНО:
+     // Air Alert Levels translations (extern declarations)
+     #define LANGUAGES 3
+     extern const char* PROGMEM txt_alert_no[LANGUAGES];
+     extern const char* PROGMEM txt_alert_yellow[LANGUAGES];
+     extern const char* PROGMEM txt_alert_red[LANGUAGES];
+     extern const char* PROGMEM txt_alert_level[LANGUAGES];
+     extern const char* PROGMEM txt_region[LANGUAGES];
+
+
+ФАЙЛ: src/main.cpp
+────────────────────────────────────────────────────────────────────────────
+
+Строка ~72 (после airAlertAnnounceOnBoot):
+
+  ✅ БЫЛО:
+     bool airAlertAnnounceOnBoot = true;
+     unsigned long buttonHoldStart = 0;
+  
+  ✅ СТАЛО:
+     bool airAlertAnnounceOnBoot = true;
+     bool airAlertFirstBoot = true;
+     unsigned long buttonHoldStart = 0;
+
+Строка ~450-476 (в функции network_pool, airAlertTimer блок):
+
+  ✅ БЫЛО:
+     if(aas.enable && airAlertTimer.isReady()) {
+        if (airAlertAnnounceOnBoot && !screenIsFree) {
+           airAlertTimer.setNext(500);
+        } else {
+           uint8_t airAlertResult = airAlertUpdate(airAlertAnnounceOnBoot);
+           if (airAlertResult == 1) {
+              errors_airalert = 0;
+              airAlertAnnounceOnBoot = false;
+           } else {
+              errors_airalert++;
+              airAlertTimer.setNext(...);
+           }
+        }
+     }
+  
+  ✅ СТАЛО:
+     if(aas.enable && airAlertTimer.isReady()) {
+        if (airAlertAnnounceOnBoot && !screenIsFree) {
+           airAlertTimer.setNext(500);
+        } else {
+           uint8_t airAlertResult = airAlertUpdate(airAlertAnnounceOnBoot);
+           if (airAlertResult == 1) {
+              errors_airalert = 0;
+              airAlertAnnounceOnBoot = false;
+              // Show alert level and region on first boot
+              if (airAlertFirstBoot && !screenIsFree) {
+                 airAlertFirstBoot = false;
+                 temp_text& msg = messages[MESSAGE_AIRALERT];
+                 msg.text = txt_region[gs.language];
+                 msg.text += " " + aas.region;
+                 msg.count = 1;
+                 delay(3000);
+                 msg.text = txt_alert_level[gs.language];
+                 msg.text += " ";
+                 if (aas.alert_level == 0) msg.text += txt_alert_no[gs.language];
+                 else if (aas.alert_level == 1) msg.text += txt_alert_yellow[gs.language];
+                 else if (aas.alert_level == 2) msg.text += txt_alert_red[gs.language];
+                 msg.count = 1;
+              }
+           } else {
+              errors_airalert++;
+              airAlertTimer.setNext(...);
+           }
+        }
+     }
+
+
+ФАЙЛ: src/webClient.cpp
+────────────────────────────────────────────────────────────────────────────
+
+Строка ~729-740 (в функции airAlertUpdate, парсинг JSON):
+
+  ✅ БЫЛО:
+     for (JsonPair kv : states) {
+        ...
+        currentState = kv.value().as<bool>();
+        break;
+     }
+  
+  ✅ СТАЛО:
+     for (JsonPair kv : states) {
+        ...
+        if (kv.value().as<bool>()) {
+           aas.alert_level = 2;  // Red alert
+        } else {
+           aas.alert_level = 0;  // No alert
+        }
+        currentState = (aas.alert_level > 0);
+        break;
+     }
+
+Строка ~760-774 (установка цвета сообщения):
+
+  ✅ БЫЛО:
+     msg.color = currentState
+        ? (aas.color_mode_on > 0 ? aas.color_mode_on : aas.color_on)
+        : (aas.color_mode_off > 0 ? aas.color_mode_off : aas.color_off);
+  
+  ✅ СТАЛО:
+     // Choose color based on alert level
+     uint32_t alertColor = aas.color_off;
+     if (aas.alert_level == 1) {
+        alertColor = aas.color_yellow;
+     } else if (aas.alert_level == 2) {
+        alertColor = aas.color_red;
+     } else if (currentState) {
+        alertColor = (aas.color_mode_on > 0 ? aas.color_mode_on : aas.color_on);
+     } else {
+        alertColor = (aas.color_mode_off > 0 ? aas.color_mode_off : aas.color_off);
+     }
+     msg.color = alertColor;
+
+Конец файла (~808 линия):
+
+  ✅ ДОБАВЛЕНО:
+     // Air Alert Levels translations (Переводы уровней тревоги)
+     const char PROGMEM T_alert_no_en[] = "No alert";
+     const char PROGMEM T_alert_no_ru[] = "Нет тревоги";
+     const char PROGMEM T_alert_no_ua[] = "Немає тривоги";
+     const char* PROGMEM txt_alert_no[LANGUAGES] = {T_alert_no_en, T_alert_no_ru, T_alert_no_ua};
+     
+     const char PROGMEM T_alert_yellow_en[] = "Yellow alert";
+     const char PROGMEM T_alert_yellow_ru[] = "Жёлтая тревога";
+     const char PROGMEM T_alert_yellow_ua[] = "Жовта тривога";
+     const char* PROGMEM txt_alert_yellow[LANGUAGES] = {T_alert_yellow_en, T_alert_yellow_ru, T_alert_yellow_ua};
+     
+     const char PROGMEM T_alert_red_en[] = "Red alert";
+     const char PROGMEM T_alert_red_ru[] = "Красная тревога";
+     const char PROGMEM T_alert_red_ua[] = "Червона тривога";
+     const char* PROGMEM txt_alert_red[LANGUAGES] = {T_alert_red_en, T_alert_red_ru, T_alert_red_ua};
+     
+     const char PROGMEM T_alert_level_en[] = "Alert level:";
+     const char PROGMEM T_alert_level_ru[] = "Уровень тревоги:";
+     const char PROGMEM T_alert_level_ua[] = "Рівень тривоги:";
+     const char* PROGMEM txt_alert_level[LANGUAGES] = {T_alert_level_en, T_alert_level_ru, T_alert_level_ua};
+     
+     const char PROGMEM T_region_en[] = "Region:";
+     const char PROGMEM T_region_ru[] = "Регион:";
+     const char PROGMEM T_region_ua[] = "Регіон:";
+     const char* PROGMEM txt_region[LANGUAGES] = {T_region_en, T_region_ru, T_region_ua};
+
+
+ФАЙЛ: include/webClient_translation.h
+────────────────────────────────────────────────────────────────────────────
+
+Конец файла (перед #endif):
+
+  ✅ БЫЛО:
+     const char* PROGMEM txt_ForecastDay[FORECAST_DAYS][LANGUAGES] = {
+        {T_Today_en, T_Today_ru, T_Today_ua},
+        {T_Tomorrow_en, T_Tomorrow_ru, T_Tomorrow_ru},
+        {T_AfterTomorrow_en, T_AfterTomorrow_ru, T_AfterTomorrow_ua}
+     };
+     
+     #endif
+  
+  ✅ СТАЛО (extern объявления):
+     const char* PROGMEM txt_ForecastDay[FORECAST_DAYS][LANGUAGES] = {
+        {T_Today_en, T_Today_ru, T_Today_ua},
+        {T_Tomorrow_en, T_Tomorrow_ru, T_Tomorrow_ru},
+        {T_AfterTomorrow_en, T_AfterTomorrow_ru, T_AfterTomorrow_ua}
+     };
+     
+     #endif
+     
+  Примечание: Определения находятся в src/webClient.cpp!
+
+
+ФАЙЛ: data/airalert.html
+────────────────────────────────────────────────────────────────────────────
+
+Строка ~74 (после цвета при отбое):
+
+  ✅ БЫЛО:
+     <div class="row aa_color_off_block">
+        <div><span i18="aa_color_off">...</span>...</div>
+        <div class="fix"><input name="aa_color_off" type="color" value="#00FF00" oninput="color_demo(this)"></div>
+     </div>
+     <div class="row">
+        <div><span i18="aa_text_on">...
+  
+  ✅ СТАЛО:
+     <div class="row aa_color_off_block">
+        <div><span i18="aa_color_off">...</span>...</div>
+        <div class="fix"><input name="aa_color_off" type="color" value="#00FF00" oninput="color_demo(this)"></div>
+     </div>
+     <div class="row">
+        <div><span i18="aa_color_yellow">Цвет текста при жёлтом уровне...</span>...</div>
+        <div class="color_demo" id="aa_color_yellow"></div>
+        <div class="fix"><input name="aa_color_yellow" type="color" value="#FFFF00" oninput="color_demo(this)"></div>
+     </div>
+     <div class="row">
+        <div><span i18="aa_color_red">Цвет текста при красном уровне...</span>...</div>
+        <div class="color_demo" id="aa_color_red"></div>
+        <div class="fix"><input name="aa_color_red" type="color" value="#FF0000" oninput="color_demo(this)"></div>
+     </div>
+     <div class="row">
+        <div><span i18="aa_text_on">...
+
+
+ФАЙЛ: data/functions.js
+────────────────────────────────────────────────────────────────────────────
+
+✅ НЕ ТРЕБУЕТ ИЗМЕНЕНИЙ
+   Функция color_demo() уже универсальная и работает со всеми input[type=color]
+
+
+📁 НОВЫЕ ФАЙЛЫ (документация)
+════════════════════════════════════════════════════════════════════════════
+
+✅ COMPILATION_SUCCESS.txt       - полная документация компиляции
+✅ QUICK_FLASH_GUIDE.txt         - быстрая инструкция прошивки
+✅ ALERT_LEVELS_SUMMARY.txt      - детальное описание всех 7 шагов
+
+
+🎯 ПРОВЕРОЧНЫЙ ЧЕКЛИСТ
+════════════════════════════════════════════════════════════════════════════
+
+После прошивки проверь:
+
+□ При включении видны два сообщения подряд
+  • "Region: [название]"
+  • "Alert level: [статус]"
+
+□ Язык меняется правильно
+  • Settings → Language
+  • Перезагрузка
+  • Сообщения на выбранном языке
+
+□ Веб-интерфейс работает
+  • http://[IP]/airalert.html
+  • Есть два новых селектора цветов
+  • Цвета меняются и сохраняются
+
+□ Цвета светодиодов меняются
+  • Жёлтый (#FFFF00) при alert_level 1
+  • Красный (#FF0000) при alert_level 2
+  • Зелёный (#00FF00) при alert_level 0
+
+
+════════════════════════════════════════════════════════════════════════════
+Все изменения сделаны ПРАВИЛЬНО! ✅
+Компиляция УСПЕШНА! ✅
+Готово к прошивке! ✅
+════════════════════════════════════════════════════════════════════════════

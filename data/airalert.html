@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title i18="aa_page_title">Налаштування повітряної тривоги</title>
+		<style>
+			div#shadow {background-color:rgba(0,0,0,0.8); z-index:2000; width:100%; height:100%; position:absolute; left:0; top:0;}
+			div#shadow div {position: absolute; top: 50%; transform: translate(-50%, -50%); left: 50%; margin-right: -50%; font-size: x-large; color: yellow;}
+		</style>
+		<link rel="stylesheet" href="styles.css?v=20261230">
+		<link rel="icon" href="favicon.ico">
+		<script src="functions.js?v=16" type="text/javascript" encoding="UTF-8"></script>
+	</head>
+	<body>
+		<div class="head">
+			<span i18="clock_ctrl">Управління годинником</span>
+			<div i18="aa_title">налаштування повітряної тривоги</div>
+		</div>
+		<div class="content">
+			<form action="save_airalert" autocomplete="off" method="post" name="settings">
+				<div class="holder air-alert-settings">
+					<div class="row">
+						<div class="b" i18="parameter">Параметр</div>
+						<div class="b" i18="value">Значення</div>
+					</div>
+					<div class="row">
+						<div i18="aa_enable">Увімкнути моніторинг повітряної тривоги</div>
+						<div><input name="aa_enable" type="checkbox" value="1"></div>
+					</div>
+					<div class="one i b center" i18="aa_place">Вибір локації</div>
+					<div class="one"><div class="small" id="aa_locations_status"></div></div>
+					<div class="row">
+						<div i18="aa_region">Область</div>
+						<div><select id="aa_region_select" class="m"></select></div>
+					</div>
+					<div class="row">
+						<div i18="aa_district">Район</div>
+						<div><select id="aa_district_select" class="m" disabled></select></div>
+					</div>
+					<input name="aa_region" id="aa_region" type="hidden" value="">
+					<input name="aa_district" id="aa_district" type="hidden" value="">
+					<input name="aa_city" id="aa_city" type="hidden" value="">
+					<input name="aa_location_id" id="aa_location_id" type="hidden" value="0">
+					<div class="row">
+						<div i18="aa_now">Статус тривоги зараз</div>
+						<div>
+							<span id="aa_now_state">-</span>
+							<button type="button" onclick="aa_update_now(); return false;" i18="refresh">оновити</button>
+						</div>
+					</div>
+					<div class="row">
+						<div i18="aa_source">Джерело даних</div>
+						<div id="aa_source">JAAM WebSocket</div>
+					</div>
+					<div class="one i b center" i18="aa_threat_messages">Повідомлення за типом небезпеки</div>
+					<div class="one small" i18="aa_threat_help">Залиште текст порожнім, щоб використовувати стандартний напис. Значення мелодії 0 вимикає окремий звук.</div>
+					<div id="aa_threat_settings"></div>
+					<div class="row">
+						<div i18="aa_messages_at_night">Показувати повідомлення тривоги вночі</div>
+						<div><input name="aa_messages_at_night" type="checkbox" value="1"></div>
+					</div>
+					<div id="sounds">
+						<div class="one">
+							<div>
+								<span i18="aa_volume">Air alert melody volume</span>: <span id="aa_volume_value">15</span>
+							</div>
+							<input type="range" min="1" max="30" step="1" value="15" class="long" name="aa_volume" id="aa_volume"
+								oninput="$g('aa_volume_value').innerHTML = this.value">
+						</div>
+						<div class="row">
+							<div i18="aa_melodies_at_night">Відтворювати мелодії тривоги вночі</div>
+							<div><input name="aa_melodies_at_night" type="checkbox" value="1"></div>
+						</div>
+						<div class="row">
+							<div i18="aa_telegram_messages">Відправка повідомлень в телеграм</div>
+							<div><input name="aa_telegram_messages" type="checkbox" value="1"></div>
+						</div>
+					</div>
+				</div>
+				<button i18="save">Зберегти</button>
+			</form>
+		</div>
+		<div class="footer air-alert-back-footer">
+			<a href="security.html" i18="return">Return</a>
+		</div>
+		<div class="air-alert-source-block">
+			<span i18="aa_data">Data:</span>
+			<a href="https://jaam.net.ua" target="_blank" rel="noopener">JAAM (jaam.net.ua)</a>
+		</div>
+		<div style="display:none" id="tmp_stop" i18="snd_stop">зупинити</div>
+		<div id="shadow"><div i18="loading">Завантаження...</div></div>
+	</body>
+<script type="text/javascript" encoding="UTF-8">
+var aa_entries = [];
+var aa_location_ids = {};
+var aa_region_ids = {
+	"івано-франківська": 13,
+	"волинська": 8,
+	"вінницька": 4,
+	"дніпропетровська": 9,
+	"донецька": 28,
+	"житомирська": 10,
+	"закарпатська": 11,
+	"запорізька": 12,
+	"київ": 31,
+	"київська": 14,
+	"автономна республіка крим": 9999,
+	"кіровоградська": 15,
+	"луганська": 16,
+	"львівська": 27,
+	"миколаївська": 17,
+	"одеська": 18,
+	"полтавська": 19,
+	"рівненська": 5,
+	"сумська": 20,
+	"тернопільська": 21,
+	"харківська": 22,
+	"херсонська": 23,
+	"хмельницька": 3,
+	"черкаська": 24,
+	"чернівецька": 26,
+	"чернігівська": 25
+};
+var aa_lang = "ua";
+var aa_playing = "";
+var aa_txt_check = "перевірити";
+var aa_txt_stop = "зупинити";
+var aa_region_names = [
+	"АР Крим", "Вінницька область", "Волинська область", "Дніпропетровська область", "Донецька область",
+	"Житомирська область", "Закарпатська область", "Запорізька область", "Івано-Франківська область",
+	"Київська область", "Кіровоградська область", "Луганська область", "Львівська область",
+	"Миколаївська область", "Одеська область", "Полтавська область", "Рівненська область",
+	"Севастополь", "Сумська область", "Тернопільська область", "Харківська область", "Херсонська область",
+	"Хмельницька область", "Черкаська область", "Чернівецька область", "Чернігівська область", "м. Київ"
+];
+var aa_district_names = {
+	"вінницька": ["Вінницький", "Гайсинський", "Жмеринський", "Могилів-Подільський", "Тульчинський", "Хмільницький"],
+	"волинська": ["Володимирський", "Камінь-Каширський", "Ковельський", "Луцький"],
+	"дніпропетровська": ["Дніпровський", "Кам'янський", "Криворізький", "Нікопольський", "Новомосковський", "Самарівський", "Павлоградський", "Синельниківський"],
+	"донецька": ["Бахмутський", "Волноваський", "Горлівський", "Донецький", "Кальміуський", "Краматорський", "Маріупольський", "Покровський"],
+	"житомирська": ["Бердичівський", "Житомирський", "Коростенський", "Новоград-Волинський"],
+	"закарпатська": ["Берегівський", "Мукачівський", "Рахівський", "Тячівський", "Ужгородський", "Хустський"],
+	"запорізька": ["Бердянський", "Василівський", "Запорізький", "Мелітопольський", "Пологівський"],
+	"івано-франківська": ["Верховинський", "Івано-Франківський", "Калуський", "Коломийський", "Косівський", "Надвірнянський"],
+	"київська": ["Білоцерківський", "Бориспільський", "Броварський", "Бучанський", "Вишгородський", "Обухівський", "Фастівський"],
+	"кіровоградська": ["Голованівський", "Кропивницький", "Новоукраїнський", "Олександрійський"],
+	"луганська": ["Алчевський", "Довжанський", "Луганський", "Ровеньківський", "Сватівський", "Сіверськодонецький", "Старобільський", "Щастинський"],
+	"львівська": ["Дрогобицький", "Золочівський", "Львівський", "Самбірський", "Стрийський", "Червоноградський", "Шептицький", "Яворівський"],
+	"миколаївська": ["Баштанський", "Вознесенський", "Миколаївський", "Первомайський"],
+	"одеська": ["Березівський", "Білгород-Дністровський", "Болградський", "Ізмаїльський", "Одеський", "Подільський", "Роздільнянський"],
+	"полтавська": ["Кременчуцький", "Лубенський", "Миргородський", "Полтавський"],
+	"рівненська": ["Вараський", "Дубенський", "Рівненський", "Сарненський"],
+	"сумська": ["Конотопський", "Охтирський", "Роменський", "Сумський", "Шосткинський"],
+	"тернопільська": ["Кременецький", "Тернопільський", "Чортківський"],
+	"харківська": ["Богодухівський", "Ізюмський", "Куп'янський", "Лозівський", "Харківський", "Чугуївський"],
+	"херсонська": ["Бериславський", "Генічеський", "Каховський", "Скадовський", "Херсонський"],
+	"хмельницька": ["Кам'янець-Подільський", "Хмельницький", "Шепетівський"],
+	"черкаська": ["Звенигородський", "Золотоніський", "Уманський", "Черкаський"],
+	"чернівецька": ["Вижницький", "Дністровський", "Чернівецький"],
+	"чернігівська": ["Корюківський", "Ніжинський", "Новгород-Сіверський", "Прилуцький", "Чернігівський"]
+};
+
+function normalize_lang(v) {
+	v = (v === undefined || v === null) ? "" : String(v).toLowerCase();
+	if (v === "1" || v === "ru") return "ru";
+	if (v === "2" || v === "ua" || v === "uk") return "ua";
+	if (v === "0" || v === "en") return "en";
+	return "ru";
+}
+
+function aa_txt(key, n = 0) {
+	const t = {
+		ru: {
+			loading: "Загрузка локаций из API...",
+			error: "Не удалось загрузить локации из API",
+			empty: "В ответе API нет локаций",
+			loaded: "Загружено локаций: ",
+			nowon: "Тревога",
+			nowoff: "Нет тревоги",
+			nowunknown: "Не выбрана локация",
+			nowerror: "Не удалось получить статус",
+			selectregion: "Выберите область",
+			selectdistrict: "Выберите район",
+			message: "Текст сообщения",
+			melody: "мелодия",
+			check: "проверить",
+			allclear: "Отбой воздушной тревоги"
+		},
+		ua: {
+			loading: "Завантаження локацій з API...",
+			error: "Не вдалося завантажити локації з API",
+			empty: "У відповіді API немає локацій",
+			loaded: "Завантажено локацій: ",
+			nowon: "Тривога",
+			nowoff: "Немає тривоги",
+			nowunknown: "Локацію не обрано",
+			nowerror: "Не вдалося отримати статус",
+			selectregion: "Оберіть область",
+			selectdistrict: "Оберіть район",
+			message: "Текст повідомлення",
+			melody: "мелодія",
+			check: "перевірити",
+			allclear: "Відбій повітряної тривоги"
+		},
+		en: {
+			loading: "Loading locations from API...",
+			error: "Failed to load locations from API",
+			empty: "No locations found in API response",
+			loaded: "Loaded locations: ",
+			nowon: "Alert is active",
+			nowoff: "No alert",
+			nowunknown: "Location is not selected",
+			nowerror: "Failed to get status",
+			selectregion: "Select region",
+			selectdistrict: "Select district",
+			message: "Message text",
+			melody: "melody",
+			check: "test",
+			allclear: "Air alert all-clear"
+		}
+	};
+	const d = t[aa_lang] || t.ua;
+	if (key == "loaded") return d.loaded + n;
+	return d[key] || "";
+}
+
+function aa_norm(s) {
+	return String(s || "").trim().toLowerCase();
+}
+
+function aa_region_key(s) {
+	let value = aa_norm(s);
+	value = value.replace(/^київська\s+область$/, "київська");
+	value = value.replace(/^киевская\s+область$/, "київська");
+	value = value.replace(/^м\.\s*київ$/, "київ");
+	value = value.replace(/^ар\s+крим$/, "автономна республіка крим");
+	return value.replace(/\s+область$/, "").replace(/\s+обл\.?$/, "").trim();
+}
+
+function aa_location_key(region, district) {
+	return aa_region_key(region) + "|" + aa_norm(district).replace(/\s+район$/, "");
+}
+
+function aa_update_location_id() {
+	const region = String($g("aa_region").value || "").trim();
+	const district = String($g("aa_district").value || "").trim();
+	const key = aa_location_key(region, district);
+	const id = aa_location_ids[key] || (district ? 0 : aa_region_ids[aa_region_key(region)]);
+	$g("aa_location_id").value = String(id || 0);
+}
+
+function aa_load_location_ids() {
+	fetch("https://raw.githubusercontent.com/J-A-A-M/ukraine_alarm_map/develop/deploy/regions.json")
+		.then((response) => response.ok ? response.json() : Promise.reject(new Error("regions")))
+		.then((regions) => {
+			Object.keys(regions || {}).forEach((key) => {
+				const entry = regions[key] || {};
+				const source = String(entry.source_name || "");
+				const match = source.match(/^(.*?) район \((.*?) обл\.\)$/);
+				if (match && entry.regionId) aa_location_ids[aa_location_key(match[2] + " область", match[1])] = entry.regionId;
+				if (source && source.indexOf("(") < 0 && entry.regionId) {
+					aa_location_ids[aa_location_key(entry.name || source, "")] = entry.regionId;
+				}
+			});
+			aa_update_location_id();
+		})
+		.catch(() => aa_update_location_id());
+}
+
+function aa_uniq_sorted(src) {
+	const out = [];
+	for (let i = 0; i < src.length; i++) {
+		const v = String(src[i] || "").trim();
+		if (!v) continue;
+		if (out.indexOf(v) < 0) out.push(v);
+	}
+	return out.sort((a,b) => a.localeCompare(b, "uk"));
+}
+
+function aa_fill_select(id, values, selected, placeholder) {
+	const select = $g(id);
+	select.innerHTML = "";
+	select.appendChild($ee("option", placeholder, { value: "" }));
+	for (let i = 0; i < values.length; i++) {
+		const value = values[i];
+		select.appendChild($ee("option", value, { value: value }));
+	}
+	select.value = selected || "";
+}
+
+function aa_fill_regions() {
+	const current = String($g("aa_region").value || "").trim();
+	const regions = aa_uniq_sorted(aa_region_names.concat(current ? [current] : []));
+	aa_fill_select("aa_region_select", regions, current, aa_txt("selectregion"));
+}
+
+function aa_fill_districts() {
+	const region = String($g("aa_region").value || "").trim();
+	const current = String($g("aa_district").value || "").trim();
+	const districts = (aa_district_names[aa_region_key(region)] || []).slice();
+	for (let i = 0; i < aa_entries.length; i++) {
+		const entry = aa_entries[i];
+		if (entry && entry.name && aa_region_key(entry.region) === aa_region_key(region)) districts.push(entry.name);
+	}
+	const names = aa_uniq_sorted(districts);
+	const selected = names.indexOf(current) >= 0 ? current : "";
+	aa_fill_select("aa_district_select", names, selected, aa_txt("selectdistrict"));
+	$g("aa_district_select").disabled = !region || names.length === 0;
+}
+
+
+function aa_parse_locations(doc) {
+	aa_entries = [];
+
+	if (doc && Array.isArray(doc.entries)) {
+		for (let i = 0; i < doc.entries.length; i++) {
+			const e = doc.entries[i] || {};
+			const name = String(e.name || "").trim();
+			const region = String(e.region || "").trim();
+			if (!name || !region) continue;
+			aa_entries.push({ name: name, region: region });
+		}
+	}
+}
+
+
+function load_locations() {
+	$g("aa_locations_status").innerHTML = aa_txt("loading");
+	const url = "airalert_locations";
+	ajaxRequest(url, "GET", null, function(ajaxResp) {
+		try {
+			let raw = ajaxResp.responseText || "";
+			let doc = null;
+			try {
+				doc = JSON.parse(raw);
+			} catch(e) {
+				const p1 = raw.indexOf("{");
+				const p2 = raw.lastIndexOf("}");
+				if (p1 >= 0 && p2 > p1) doc = JSON.parse(raw.substring(p1, p2 + 1));
+			}
+			if (!doc || typeof doc !== "object") throw new Error("bad json");
+			if (typeof doc.error !== "undefined" && Number(doc.error) !== 0) {
+				$g("aa_locations_status").innerHTML = aa_txt("error") + " (" + doc.error + (doc.http ? ", HTTP " + doc.http : "") + ")";
+				return;
+			}
+			aa_parse_locations(doc);
+			const cnt = Array.isArray(doc.regions) ? doc.regions.length : aa_entries.length;
+			$g("aa_locations_status").innerHTML = cnt ? aa_txt("loaded", cnt) : aa_txt("empty");
+		} catch(e) {
+			$g("aa_locations_status").innerHTML = aa_txt("error");
+		}
+	}, function() {
+		$g("aa_locations_status").innerHTML = aa_txt("error");
+	});
+}
+
+function aa_now_text(state) {
+	if (state === 1) return aa_txt("nowon");
+	if (state === 0) return aa_txt("nowoff");
+	return aa_txt("nowunknown");
+}
+
+const aa_threat_names = [
+	[0, "Повітряна тривога", "Воздушная тревога", "Air alert"],
+	[1, "Артилерійська небезпека", "Артиллерийская опасность", "Artillery threat"],
+	[2, "Вуличні бої", "Уличные бои", "Street fighting"],
+	[3, "Хімічна небезпека", "Химическая опасность", "Chemical threat"],
+	[4, "Ядерна небезпека", "Ядерная опасность", "Nuclear threat"],
+	[5, "Загроза БПЛА", "Угроза БПЛА", "UAV threat"],
+	[6, "Ракетна загроза", "Ракетная угроза", "Missile threat"],
+	[7, "Загроза КАБ", "Угроза КАБ", "Aerial bomb threat"],
+	[8, "Балістична загроза", "Баллистическая угроза", "Ballistic threat"],
+	[9, "Вибухи", "Взрывы", "Explosions"],
+	[10, "Розвідувальний дрон", "Разведывательный дрон", "Recon drone"],
+	[11, "Жовтий рівень", "Жёлтый уровень", "Yellow level"],
+	[12, "Червоний рівень", "Красный уровень", "Red level"]
+];
+
+function aa_build_threat_settings() {
+	const lang = aa_lang === "ua" ? 1 : aa_lang === "ru" ? 2 : 3;
+	const container = $g("aa_threat_settings");
+	container.innerHTML = "";
+	for (let i = 0; i < aa_threat_names.length; i++) {
+		const bit = aa_threat_names[i][0];
+		const title = aa_threat_names[i][lang];
+		const row = document.createElement("div");
+		row.className = "row";
+		row.innerHTML =
+			'<div><label><input name="aa_threat_enabled_' + bit + '" type="checkbox" value="1" checked> <b>' + title + '</b></label><br>' +
+			'<input class="long" type="text" name="aa_threat_text_' + bit + '" value="" placeholder="' + aa_txt("message") + '"><br>' +
+			'</div>' +
+			'<div class="threat-controls">' +
+			'<input id="aa_threat_color_' + bit + '" name="aa_threat_color_' + bit + '" type="color" value="' + (bit === 11 ? "#FFFF00" : "#FF0000") + '">' +
+			' <span>' + aa_txt("melody") + '</span> <input name="aa_threat_melody_' + bit + '" type="number" min="0" max="4096" value="0" style="width:70px">' +
+			'<button type="button" id="aa_threat_test_' + bit + '" onclick="aa_toggle_melody(\'aa_threat_melody_' + bit + '\', \'aa_threat_test_' + bit + '\'); return false;">' + aa_txt("check") + '</button>' +
+			'</div>';
+		container.appendChild(row);
+	}
+
+	const allClearRow = document.createElement("div");
+	allClearRow.className = "row";
+	allClearRow.innerHTML =
+		'<div><b>' + aa_txt("allclear") + '</b><br>' +
+		'<input class="long" type="text" name="aa_text_off" value="" placeholder="' + aa_txt("message") + '"><br></div>' +
+		'<div class="threat-controls">' +
+		'<input name="aa_color_off" type="color" value="#00FF00"> ' +
+		'<span>' + aa_txt("melody") + '</span> <input name="aa_melody_off" type="number" min="0" max="4096" value="0" style="width:70px">' +
+		'<button type="button" id="aa_allclear_test" onclick="aa_toggle_melody(\'aa_melody_off\', \'aa_allclear_test\'); return false;">' + aa_txt("check") + '</button>' +
+		'</div>';
+	container.appendChild(allClearRow);
+}
+
+function aa_capture_threat_settings() {
+	const settings = {};
+	["aa_text_off", "aa_color_off", "aa_melody_off"].forEach(function(name) {
+		const control = document.forms.settings.elements[name];
+		if (control) settings[name] = control.value;
+	});
+	aa_threat_names.forEach(function(item) {
+		const bit = item[0];
+		const enabled = document.forms.settings.elements["aa_threat_enabled_" + bit];
+		if (enabled) settings["enabled_" + bit] = enabled.checked;
+		["text", "color", "melody"].forEach(function(type) {
+			const control = document.forms.settings.elements["aa_threat_" + type + "_" + bit];
+			if (control) settings[type + "_" + bit] = control.value;
+		});
+	});
+	return settings;
+}
+
+function aa_restore_threat_settings(settings) {
+	["aa_text_off", "aa_color_off", "aa_melody_off"].forEach(function(name) {
+		const control = document.forms.settings.elements[name];
+		if (control && typeof settings[name] !== "undefined") control.value = settings[name];
+	});
+	aa_threat_names.forEach(function(item) {
+		const bit = item[0];
+		const enabled = document.forms.settings.elements["aa_threat_enabled_" + bit];
+		const enabledValue = settings["enabled_" + bit];
+		if (enabled && typeof enabledValue !== "undefined") enabled.checked = enabledValue;
+		["text", "color", "melody"].forEach(function(type) {
+			const control = document.forms.settings.elements["aa_threat_" + type + "_" + bit];
+			const value = settings[type + "_" + bit];
+			if (control && typeof value !== "undefined") control.value = value;
+		});
+	});
+}
+
+function aa_update_now() {
+	const region = String($g("aa_region").value || "").trim();
+	const district = String($g("aa_district").value || "").trim();
+	const city = String($g("aa_city").value || "").trim();
+	const hasLocation = region.length > 0 || district.length > 0 || city.length > 0;
+	if (!hasLocation) {
+		$g("aa_now_state").innerHTML = aa_txt("nowunknown");
+		return;
+	}
+
+	$g("aa_now_state").innerHTML = aa_txt("loading");
+	const q = "region=" + encodeURIComponent(region) + "&district=" + encodeURIComponent(district) + "&city=" + encodeURIComponent(city);
+	ajaxRequest("airalert_now?" + q, "GET", null, function(ajaxResp) {
+		try {
+			const doc = JSON.parse(ajaxResp.responseText || "{}");
+			if (!doc || Number(doc.ok || 0) !== 1) {
+				let err = aa_txt("nowerror");
+				if (doc && typeof doc.error !== "undefined") err += " (" + doc.error + (doc.http ? ", HTTP " + doc.http : "") + ")";
+				$g("aa_now_state").innerHTML = err;
+				return;
+			}
+			const st = Number(doc.alertnow || 0);
+			let txt = aa_now_text(st);
+			const level = Number(doc.level || 0);
+			if (level === 2) txt = aa_lang === "en" ? "Red alert level" : aa_lang === "ua" ? "Червоний рівень тривоги" : "Красный уровень тревоги";
+			else if (level === 1) txt = aa_lang === "en" ? "Yellow alert level" : aa_lang === "ua" ? "Жовтий рівень тривоги" : "Жёлтый уровень тревоги";
+			if (doc.matched && String(doc.matched).trim().length > 0) txt += ": " + doc.matched;
+			$g("aa_now_state").innerHTML = txt;
+			$g("aa_source").innerHTML = String(doc.source || "JAAM");
+		} catch(e) {
+			$g("aa_now_state").innerHTML = aa_txt("nowerror");
+		}
+	}, function() {
+		$g("aa_now_state").innerHTML = aa_txt("nowerror");
+	});
+}
+
+function aa_reset_test_buttons() {
+	const allClearButton = $g("aa_allclear_test");
+	if (allClearButton) allClearButton.innerHTML = aa_txt_check;
+	aa_threat_names.forEach(function(item) {
+		const button = $g("aa_threat_test_" + item[0]);
+		if (button) button.innerHTML = aa_txt_check;
+	});
+	aa_playing = "";
+}
+
+function aa_stop_melody() {
+	aa_reset_test_buttons();
+	ajaxRequest("play", "POST", "p=6", dummy, dummy);
+}
+
+function aa_toggle_melody(inputName, buttonId) {
+	const btn = $g(buttonId);
+	const input = document.forms.settings.elements[inputName];
+	if (!btn || !input) return;
+
+	if (aa_playing === inputName) {
+		aa_stop_melody();
+		return;
+	}
+
+	const track = parseInt(input.value || "0", 10);
+	if (!track || track < 1) return;
+
+	ajaxRequest("play", "POST", "p=0", function(ajaxResp) {
+		let maxTracks = 0;
+		try {
+			const a = (ajaxResp.responseText || "").split(":");
+			maxTracks = parseInt(a[1] || "0", 10) || 0;
+		} catch(e) {}
+		if (maxTracks > 0 && track > maxTracks) return;
+
+		aa_reset_test_buttons();
+		aa_playing = inputName;
+		btn.innerHTML = aa_txt_stop;
+		ajaxRequest("play", "POST", "p=3&c=" + track + "&r=0&v=15", dummy, function() {
+			aa_reset_test_buttons();
+		});
+	}, function() {
+		aa_reset_test_buttons();
+	});
+}
+
+function applyInfo(info) {
+	if(!info.use_mp3) $g("sounds").style.display = 'none';
+	aa_lang = normalize_lang(info.lang);
+}
+function start() {
+	if (typeof ajaxRequest !== "undefined") {
+		aa_build_threat_settings();
+		fill_settings("security.json","settings", () => {
+			init_color_demo();
+			$g("aa_volume_value").innerHTML = $g("aa_volume").value;
+			localization(applyInfo, ()=> {
+				const threatSettings = aa_capture_threat_settings();
+				aa_build_threat_settings();
+				aa_restore_threat_settings(threatSettings);
+				aa_txt_stop = ($g("tmp_stop") && $g("tmp_stop").innerHTML) ? $g("tmp_stop").innerHTML : aa_txt_stop;
+				aa_txt_check = aa_txt("check");
+				aa_reset_test_buttons();
+				aa_fill_regions();
+				aa_fill_districts();
+				aa_update_location_id();
+				aa_load_location_ids();
+				if ($g("aa_region").value) load_locations();
+				$g("aa_region_select").addEventListener("change", () => {
+					$g("aa_region").value = $g("aa_region_select").value;
+					$g("aa_district").value = "";
+					$g("aa_location_id").value = "0";
+					aa_entries = [];
+					aa_fill_districts();
+					aa_update_location_id();
+					load_locations();
+					aa_update_now();
+				});
+				const aa_select_district = () => {
+					$g("aa_district").value = $g("aa_district_select").value;
+					aa_update_location_id();
+					aa_update_now();
+				};
+				$g("aa_district_select").addEventListener("input", aa_select_district);
+				$g("aa_district_select").addEventListener("change", aa_select_district);
+				document.forms.settings.addEventListener("submit", (e) => {
+					aa_select_district();
+					return true;
+				});
+				aa_update_now();
+				$g("shadow").style.display = "none";
+				setInterval(aa_update_now, 5000);
+			});
+		});
+	} else setTimeout(start, 100);
+}
+start();
+</script>
+</html>

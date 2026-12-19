@@ -1,0 +1,17 @@
+.pio
+.vscode/
+data/*.json
+!data/localization_*.json
+!data/clear_*.json
+data/log*.txt
+include/defines.h
+lib
+*.log
+build_output.txt
+build_log.txt
+err.log
+error.txt
+out.log
+output.txt
+pio_output.txt
+log.txt

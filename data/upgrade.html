@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Firmware upgrade</title>
+		<link rel="stylesheet" href="styles.css?v=20261228">
+		<link rel="icon" href="favicon.ico">
+		<script src="functions.js?v=13" type="text/javascript" encoding="UTF-8"></script>
+	</head>
+	<body>
+		<div class="head">
+			<span i18="clock_ctrl">Clock control</span>
+			<div i18="am_update">Firmware update</div>
+		</div>
+		<div style="text-align: center;">
+			<form method='POST' action='/update' enctype='multipart/form-data'>
+				Firmware:<br>
+				<input type='file' accept='.bin,.bin.gz' name='firmware'>
+				<input type='submit' value='Update Firmware'>
+			</form>
+			<form method='POST' action='/update' enctype='multipart/form-data'>
+				FileSystem:<br>
+				<input type='file' accept='.bin,.bin.gz' name='filesystem'>
+				<input type='submit' value='Update FileSystem'>
+			</form>
+		</div>
+		<div class="footer">
+			<a href="maintenance.html" i18="return">Return</a>
+		</div>
+	</body>
+<script type="text/javascript" encoding="UTF-8">
+function start() {
+	if (typeof ajaxRequest !== "undefined") {
+		localization(null, null);
+	} else setTimeout(start, 100);
+}
+start();
+</script>
+</html>
