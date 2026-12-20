@@ -780,7 +780,7 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 		save_config_security();
 
 		temp_text& msg = messages[MESSAGE_AIRALERT];
-		if (!fl_run_allow && !aas.messages_at_night) {
+		if (!forceDisplay && !fl_run_allow && !aas.messages_at_night) {
 			msg.count = 0;
 		} else {
 			// Показываем ВСЕ типы загроз, а не только главный
@@ -855,6 +855,7 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 void airAlertNotifyCurrent() {
 		if (!aas.state) return;
 		jaamForceTelegram = true;
+		jaamForceDisplay = true;
 		jaamNeedsStateApply = true;
 }
 
