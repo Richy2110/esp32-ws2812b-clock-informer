@@ -786,30 +786,37 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 			// Показываем ВСЕ типы загроз, а не только главный
 			String allThreats = airAlertThreatsText(flags);
 			if (forceDisplay) {
-				msg.text = level == 0
-					? txt_alert_no[gs.language]
-					: (level == 2
-						? txt_alert_red[gs.language]
-						: txt_alert_yellow[gs.language]);
-				if (allThreats.length() > 0) msg.text += "\n" + allThreats;
+				// При включенні годинника показувати тільки стан загроз без префіксів
+				msg.text = allThreats.length() > 0
+					? allThreats
+					: (level == 0
+						? txt_alert_no[gs.language]
+						: (level == 2
+							? txt_alert_red[gs.language]
+							: txt_alert_yellow[gs.language]));
 			} else {
+				// При звичайному оновленні - показувати тільки активні загрози
 				msg.text = active && allThreats.length() > 0
 					? allThreats
 					: (active && aas.text_on.length() > 0
 						? aas.text_on
-						: aas.text_off);
+						: "");
 			}
 			if (msg.text.length() == 0 && active) msg.text = aa_default_active_text(flags);
 			msg.color = !active
 				? (aas.color_mode_off > 0 ? aas.color_mode_off : aas.color_off)
-				: primary >= 0 ? aas.threat_color[primary]
 				: level == 2 ? aas.color_red : aas.color_yellow;
 			messages[MESSAGE_WEB].count = 0;
 			messages[MESSAGE_WEATHER].count = 0;
 			messages[MESSAGE_QUOTE].count = 0;
 			messages[MESSAGE_FORECAST].count = 0;
-			msg.count = msg.text.length() > 0 && !forceDisplay ? 1 : 0;
-			msg.timer.setInterval(7000);
+			if (!forceDisplay && !fl_run_allow && aas.messages_at_night) {
+			msg.count = msg.text.length() > 0 ? 2 : 0;
+			msg.timer.setInterval(5000);
+		} else {
+			msg.count = msg.text.length() > 0 && !forceDisplay ? 2 : 0;
+			msg.timer.setInterval(5000);
+		}
 			msg.timer.setNext(1);
 			if (msg.text.length() > 0) {
 				jaamNightDisplayActive = !fl_run_allow && aas.messages_at_night;
@@ -821,7 +828,7 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 		// При звичайному оновленні - тільки нові
 		const uint16_t addedFlags = flags & ~oldFlags;
 		const uint16_t newFlags = forceTelegram ? flags : addedFlags;
-		if (!forceDisplay && aas.telegram_messages &&
+		if (aas.telegram_messages &&
 			(newFlags || oldState != aas.state || forceTelegram)) {
 			String tgMessage;
 			if (active) {
@@ -834,7 +841,7 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 					? threats
 					: (aas.text_on.length() ? aas.text_on : aa_default_active_text(flags));
 			} else {
-				tgMessage = "✅ Відбій тривоги";
+				tgMessage = "✅ Немає тривоги";
 				if (aas.text_off.length() > 0) {
 					tgMessage += "\n" + aas.text_off;
 				}

@@ -71,7 +71,7 @@ void drawChar(const uint8_t* pointer, int16_t startX, int16_t startY, uint8_t LW
 				// в этой матрице отрисовка снизу вверх, шрифты записаны сверху вниз
 				if( fontColumn & (1 << (LH - 1 - y)) ) {
 					if (color == 6) {
-						if (led_brightness <= 2) {
+						if (led_brightness <= 1) {
 							letterColor = CRGB::Red;
 						} else {
 						const uint8_t wave = beat8(10);
