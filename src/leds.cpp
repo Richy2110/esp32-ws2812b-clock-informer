@@ -81,9 +81,10 @@ void drawChar(const uint8_t* pointer, int16_t startX, int16_t startY, uint8_t LW
 							gothicPalette, paletteIndex, 255, LINEARBLEND);
 						const uint8_t peak = max(letterColor.r,
 							max(letterColor.g, letterColor.b));
-						if (peak > 0 && peak < 90) {
-							const uint16_t scale = (uint16_t)90 * 255 / peak;
-							letterColor.nscale8(scale > 255 ? 255 : (uint8_t)scale);
+						if (peak > 0) {
+							letterColor.r = ((uint16_t)letterColor.r * 255) / peak;
+							letterColor.g = ((uint16_t)letterColor.g * 255) / peak;
+							letterColor.b = ((uint16_t)letterColor.b * 255) / peak;
 						}
 						}
 					}
