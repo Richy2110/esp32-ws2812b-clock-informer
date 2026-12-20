@@ -863,8 +863,8 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 				tb_send_msg(tgMessage);
 			}
 		}
-		if ((changed || forceSound) && !forceDisplay) {
-			const uint16_t soundFlags = forceSound ? flags : addedFlags;
+		if ((changed || forceSound || dismissAlert) && !forceDisplay) {
+			const uint16_t soundFlags = forceSound ? flags : (dismissAlert ? 0 : addedFlags);
 			const int8_t changedThreat = aa_primary_threat(soundFlags);
 			uint16_t melody = changedThreat >= 0 ? aas.threat_melody[changedThreat] : 0;
 			if (!melody) melody = active ? aas.melody_on : aas.melody_off;
@@ -1250,7 +1250,7 @@ uint8_t airAlertUpdate(bool forceDisplay) {
 			jaamRestHasState = false;
 			return 3;
 		}
-		aa_apply_flags(active ? JAAM_FLAG_AIR_ALERT : 0, forceDisplay);
+		aa_apply_flags(active ? JAAM_FLAG_AIR_ALERT : 0, forceDisplay, true, true);
 		jaamRestHasState = true;
 		return 1;
 }
