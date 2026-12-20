@@ -40,6 +40,10 @@ uint16_t airAlertRegionStateGetAllId(uint8_t index);
 
 extern const char* EMPTY PROGMEM;
 extern const char* SPACE PROGMEM;
+extern const char* PROGMEM txt_alert_no[LANGUAGES];
+extern const char* PROGMEM txt_alert_dismiss[LANGUAGES];
+extern const char* PROGMEM txt_alert_yellow[LANGUAGES];
+extern const char* PROGMEM txt_alert_red[LANGUAGES];
 
 #define Q_TEXT 0
 #define Q_JSON 1

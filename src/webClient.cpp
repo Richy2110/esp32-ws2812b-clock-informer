@@ -795,12 +795,20 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 							? txt_alert_red[gs.language]
 							: txt_alert_yellow[gs.language]));
 			} else {
-				// При звичайному оновленні - показувати тільки активні загрози
-				msg.text = active && allThreats.length() > 0
-					? allThreats
-					: (active && aas.text_on.length() > 0
-						? aas.text_on
-						: "");
+				// При звичайному оновленні - показувати стан при змінах
+				if (active && allThreats.length() > 0) {
+					msg.text = allThreats;
+				} else if (active && aas.text_on.length() > 0) {
+					msg.text = aas.text_on;
+				} else if (!active && oldState && aas.text_off.length() > 0) {
+					// Коли тривога скасовується - показуємо custom повідомлення про відбій
+					msg.text = aas.text_off;
+				} else if (!active && oldState) {
+					// Якщо тривога скасовується і немає custom text - показуємо default
+					msg.text = txt_alert_dismiss[gs.language];
+				} else {
+					msg.text = "";
+				}
 			}
 			if (msg.text.length() == 0 && active) msg.text = aa_default_active_text(flags);
 			msg.color = !active
@@ -825,11 +833,12 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 		}
 		
 		// Відправка в Telegram - при forceTelegram відправляємо ВСІ типи загроз
-		// При звичайному оновленні - тільки нові
+		// При звичайному оновленні - тільки нові, але обов'язково при скасуванні тривоги
 		const uint16_t addedFlags = flags & ~oldFlags;
 		const uint16_t newFlags = forceTelegram ? flags : addedFlags;
+		const bool dismissAlert = oldState && !active;  // Тривога була, але тепер її нема
 		if (aas.telegram_messages &&
-			(newFlags || oldState != aas.state || forceTelegram)) {
+			(newFlags || oldState != aas.state || forceTelegram || dismissAlert)) {
 			String tgMessage;
 			if (active) {
 				tgMessage = "🚨 Повітряна тривога!\n";
@@ -840,11 +849,15 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 				tgMessage += threats.length()
 					? threats
 					: (aas.text_on.length() ? aas.text_on : aa_default_active_text(flags));
-			} else {
-				tgMessage = "✅ Немає тривоги";
+			} else if (dismissAlert) {
+				// При отбое тревоги - показываем сообщение об отбое
 				if (aas.text_off.length() > 0) {
-					tgMessage += "\n" + aas.text_off;
+					tgMessage = aas.text_off;
+				} else {
+					tgMessage = txt_alert_dismiss[gs.language];
 				}
+			} else {
+				tgMessage = "";
 			}
 			if (tgMessage.length() > 0) {
 				tb_send_msg(tgMessage);
@@ -1329,6 +1342,11 @@ const char PROGMEM T_alert_no_en[] = "No alert";
 const char PROGMEM T_alert_no_ru[] = "Нет тревоги";
 const char PROGMEM T_alert_no_ua[] = "Немає тривоги";
 const char* PROGMEM txt_alert_no[LANGUAGES] = {T_alert_no_en, T_alert_no_ru, T_alert_no_ua};
+
+const char PROGMEM T_alert_dismiss_en[] = "Alert dismissed";
+const char PROGMEM T_alert_dismiss_ru[] = "Отбой тревоги";
+const char PROGMEM T_alert_dismiss_ua[] = "Відбій тривоги";
+const char* PROGMEM txt_alert_dismiss[LANGUAGES] = {T_alert_dismiss_en, T_alert_dismiss_ru, T_alert_dismiss_ua};
 
 const char PROGMEM T_alert_yellow_en[] = "Yellow alert";
 const char PROGMEM T_alert_yellow_ru[] = "Жёлтая тревога";
