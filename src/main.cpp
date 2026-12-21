@@ -416,8 +416,8 @@ void network_pool() {
 		ftp_process();
 		web_process();
 		tb_send_delayed();
-		// Исходящие уведомления важнее опроса команд и не должны ждать его таймаут.
-		if (!tb_has_pending() && telegramTimer.isReady()) tb_tick();
+		// Сбой исходящего уведомления не должен блокировать приём команд.
+		if (telegramTimer.isReady()) tb_tick();
 		// если файловая система пустая, то включить FTP, чтобы можно было просто скопировать файлы.
 		if ( ! fs_isStarted && ! ftp_isAllow && screenIsFree ) {
 			ftp_isAllow = true;

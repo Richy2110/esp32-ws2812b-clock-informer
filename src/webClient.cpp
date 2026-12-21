@@ -749,6 +749,25 @@ String airAlertThreatsText(uint16_t flags) {
 		return result;
 }
 
+static String aa_telegram_threats_text(uint16_t flags) {
+		String result;
+		static const char* const icons[13] = {
+			"", "", "", "", "", "🛸 ", "🚀 ", "✈️ ", "",
+			"💥 ", "", "🟡 ", "🔴 "
+		};
+
+		flags &= JAAM_FLAG_KNOWN;
+		for (uint8_t bit = 0; bit < 13; bit++) {
+			if (!(flags & (1U << bit))) continue;
+			if (result.length()) result += '\n';
+			result += icons[bit];
+			result += aas.threat_text[bit].length()
+				? aas.threat_text[bit]
+				: aa_default_threat_text(bit);
+		}
+		return result;
+}
+
 static void aa_play_melody_number(uint16_t melody) {
 		if (!melody || !(fl_run_allow || aas.melodies_at_night)) return;
 		mp3_reread();
@@ -844,18 +863,17 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 				tgMessage = "🚨 Повітряна тривога!\n";
 				// Якщо forceTelegram - показуємо ВСІ типи, інакше тільки нові
 				String threats = forceTelegram
-					? airAlertThreatsText(flags)
-					: airAlertThreatsText(newFlags);
+					? aa_telegram_threats_text(flags)
+					: aa_telegram_threats_text(newFlags);
 				tgMessage += threats.length()
 					? threats
 					: (aas.text_on.length() ? aas.text_on : aa_default_active_text(flags));
 			} else if (dismissAlert) {
 				// При отбое тревоги - показываем сообщение об отбое
-				if (aas.text_off.length() > 0) {
-					tgMessage = aas.text_off;
-				} else {
-					tgMessage = txt_alert_dismiss[gs.language];
-				}
+				tgMessage = "✅ ";
+				tgMessage += aas.text_off.length() > 0
+					? aas.text_off
+					: txt_alert_dismiss[gs.language];
 			} else {
 				tgMessage = "";
 			}

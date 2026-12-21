@@ -25,6 +25,7 @@
 TelegramESP bot;
 
 String telegramCallback(TResult& msg);
+static String telegramHandle(TResult& msg);
 bool fl_secretWanted = false;
 time_t last_telegram = 0;
 int8_t pinned = -1;
@@ -74,9 +75,12 @@ void tb_tick() {
 	if (bot.checkMessage(true) < 0) telegramTimer.setNext(ts.tb_ban * 1000UL);
 }
 
-bool tb_real_send_message(const char* text) {
+bool tb_real_send_message(int64_t chatId, const char* text) {
 	bool hasRecipient = false;
 	bool r = true;
+	if (chatId) {
+		return bot.sendMessage(chatId, text);
+	}
 	if (ts.tb_chats.length() > 0) {
 		hasRecipient = true;
 		r = bot.sendMessageToAll(ts.tb_chats, text); // отсылка на все номера
@@ -98,25 +102,38 @@ bool tb_real_send_message(const char* text) {
 #define QUEUE_SIZE 20
 static const uint32_t TELEGRAM_RETRY_DELAY = 5000UL;
 static const uint32_t TELEGRAM_RETRY_DELAY_MAX = 60000UL;
-QueueHandle_t strQueue = xQueueCreate(QUEUE_SIZE, sizeof(char*));
-static char* received = nullptr;
+struct TelegramQueuedMessage {
+	int64_t chatId;
+	char* text;
+};
+QueueHandle_t strQueue = xQueueCreate(QUEUE_SIZE, sizeof(TelegramQueuedMessage*));
+static TelegramQueuedMessage* received = nullptr;
 static uint8_t receivedFailures = 0;
 static uint32_t retryAt = 0;
 
-// Постановка сообщения в очередь на отправку
-void tb_send_msg(const char* text) {          // или const String&
-    if (text == nullptr) return;
+static void tb_queue_message(int64_t chatId, const char* text) {
+	if (text == nullptr) return;
 
     size_t len = strlen(text) + 1;
-    char* copy = (char*)malloc(len);   // или  malloc(len); / pvPortMalloc(len);
-    if (copy == nullptr) return;
+    TelegramQueuedMessage* message = (TelegramQueuedMessage*)malloc(sizeof(TelegramQueuedMessage));
+    if (message == nullptr) return;
+    message->chatId = chatId;
+    message->text = (char*)malloc(len);
+    if (message->text == nullptr) {
+		free(message);
+		return;
+	}
+    strcpy(message->text, text);
 
-    strcpy(copy, text);
-
-    if (xQueueSend(strQueue, &copy, 0) != pdPASS) {
-        free(copy);                    // не удалось отправить — освобождаем free(copy) / vPortFree(copy);
+    if (xQueueSend(strQueue, &message, 0) != pdPASS) {
+        free(message->text);
+        free(message);
 		return;
     }
+}
+
+void tb_send_msg(const char* text) {
+	tb_queue_message(0, text);
 }
 
 bool tb_has_pending() {
@@ -131,7 +148,8 @@ void tb_send_delayed() {
 	}
 	if (received == nullptr || (retryAt && millis() < retryAt)) return;
 
-	if (tb_real_send_message(received)) {
+	if (tb_real_send_message(received->chatId, received->text)) {
+		free(received->text);
 		free(received);
 		received = nullptr;
     	receivedFailures = 0;
@@ -152,22 +170,30 @@ void tb_send_delayed() {
 #define QUEUE_SIZE 8
 static const uint32_t TELEGRAM_RETRY_DELAY = 5000UL;
 static const uint32_t TELEGRAM_RETRY_DELAY_MAX = 60000UL;
-static String telegramQueue[QUEUE_SIZE];
+struct TelegramQueuedMessage {
+	int64_t chatId;
+	String text;
+};
+static TelegramQueuedMessage telegramQueue[QUEUE_SIZE];
 static uint8_t queueHead = 0;
 static uint8_t queueCount = 0;
 static uint8_t queueFailures = 0;
 static uint32_t retryAt = 0;
 
-// Постановка сообщения в очередь на отправку
-void tb_send_msg(const char* text) {
+static void tb_queue_message(int64_t chatId, const char* text) {
 	if (text == nullptr) return;
 	if (queueCount >= QUEUE_SIZE) {
 		LOG(println, PSTR("Telegram queue is full"));
 		return;
 	}
 	const uint8_t tail = (queueHead + queueCount) % QUEUE_SIZE;
-	telegramQueue[tail] = text;
+	telegramQueue[tail].chatId = chatId;
+	telegramQueue[tail].text = text;
 	queueCount++;
+}
+
+void tb_send_msg(const char* text) {
+	tb_queue_message(0, text);
 }
 
 bool tb_has_pending() {
@@ -176,8 +202,9 @@ bool tb_has_pending() {
 
 void tb_send_delayed() {
 	if (queueCount == 0 || (retryAt && millis() < retryAt)) return;
-	if (tb_real_send_message(telegramQueue[queueHead].c_str())) {
-		telegramQueue[queueHead] = "";
+	if (tb_real_send_message(telegramQueue[queueHead].chatId, telegramQueue[queueHead].text.c_str())) {
+		telegramQueue[queueHead].text = "";
+		telegramQueue[queueHead].chatId = 0;
 		queueHead = (queueHead + 1) % QUEUE_SIZE;
 		queueCount--;
 		queueFailures = 0;
@@ -199,9 +226,18 @@ void tb_send_msg(const String& text) {
 	tb_send_msg(text.c_str());
 }
 
+void tb_send_reply(int64_t chatId, const String& text) {
+	tb_queue_message(chatId, text.c_str());
+}
 
 // Обработка входящего сообщения телеграмм
 String telegramCallback(TResult& msg) {
+	String reply = telegramHandle(msg);
+	if (reply.length() > 0) tb_send_reply(msg.chatId, reply);
+	return "";
+}
+
+static String telegramHandle(TResult& msg) {
 	char buf[100];
 
 	// выводим ID чата, имя юзера и текст сообщения
