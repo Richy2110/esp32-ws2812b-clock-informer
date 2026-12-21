@@ -26,6 +26,8 @@ void airAlertReapplySettings();
 void airAlertNotifyCurrent();
 void airAlertWebActivity();
 bool airAlertNightDisplayActive();
+void airAlertPrepareNextDisplay();
+void airAlertSoundLoop();
 
 // Функції для роботи з регіонами
 void airAlertRegionStateInit();

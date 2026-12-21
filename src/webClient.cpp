@@ -671,6 +671,14 @@ static uint16_t jaamConnectedLocation = 0;
 static int16_t jaamCloseReason = -1;
 static char jaamLastError[48] = "";
 
+static String aaDisplayText[13];
+static uint32_t aaDisplayColor[13];
+static uint8_t aaDisplayCount = 0;
+static uint8_t aaDisplayIndex = 0;
+static uint16_t aaSoundQueue[13];
+static uint8_t aaSoundCount = 0;
+static uint8_t aaSoundIndex = 0;
+
 // Структура для зберігання стану тривог по регіонам
 static struct {
 	uint16_t region_id;
@@ -778,6 +786,106 @@ static void aa_play_melody_number(uint16_t melody) {
 		if (mp3_all > 0) mp3_play(constrain((int)melody, 1, mp3_all));
 }
 
+static uint8_t aa_level_bit(uint16_t flags) {
+		return (flags & JAAM_FLAG_RED) ? 12 : (flags & JAAM_FLAG_YELLOW) ? 11 : 0;
+}
+
+static const uint8_t aaThreatPriority[] = {8,7,6,5,10,1,4,3,2,9};
+
+static void aa_add_display_item(uint8_t bit) {
+		if (aaDisplayCount >= 13) return;
+		aaDisplayText[aaDisplayCount] = aas.threat_text[bit].length()
+			? aas.threat_text[bit]
+			: aa_default_threat_text(bit);
+		aaDisplayColor[aaDisplayCount] = aas.threat_color[bit];
+		aaDisplayCount++;
+}
+
+static void aa_prepare_display_queue(uint16_t flags, bool active, bool dismissAlert, bool forceDisplay) {
+		aaDisplayCount = 0;
+		aaDisplayIndex = 0;
+		temp_text& msg = messages[MESSAGE_AIRALERT];
+
+		if (!active) {
+			if (dismissAlert || forceDisplay) {
+				aaDisplayText[aaDisplayCount] = forceDisplay && !dismissAlert
+					? txt_alert_no[gs.language]
+					: (aas.text_off.length() > 0
+						? aas.text_off
+						: txt_alert_dismiss[gs.language]);
+				aaDisplayColor[aaDisplayCount] =
+					aas.color_mode_off > 0 ? aas.color_mode_off : aas.color_off;
+				aaDisplayCount++;
+			}
+		} else {
+			const uint8_t levelBit = aa_level_bit(flags);
+			if (levelBit) aa_add_display_item(levelBit);
+
+			bool hasConcreteThreat = false;
+			for (uint8_t bit : aaThreatPriority) {
+				if (flags & (1U << bit)) {
+					aa_add_display_item(bit);
+					hasConcreteThreat = true;
+				}
+			}
+			// The generic air-alert flag is only useful when no detailed threat was received.
+			if (!hasConcreteThreat && (flags & JAAM_FLAG_AIR_ALERT)) aa_add_display_item(0);
+
+			if (!aaDisplayCount) {
+				aaDisplayText[aaDisplayCount] = aas.text_on.length() > 0
+					? aas.text_on
+					: aa_default_active_text(flags);
+				aaDisplayColor[aaDisplayCount] =
+					aas.alert_level == 2 ? aas.color_red : aas.color_yellow;
+				aaDisplayCount++;
+			}
+		}
+
+		msg.count = aaDisplayCount;
+		msg.timer.setInterval(5000);
+		msg.timer.setNext(1);
+		if (!aaDisplayCount) {
+			msg.text = "";
+			aaDisplayIndex = 0;
+		}
+}
+
+void airAlertPrepareNextDisplay() {
+		if (aaDisplayIndex >= aaDisplayCount) return;
+		temp_text& msg = messages[MESSAGE_AIRALERT];
+		msg.text = aaDisplayText[aaDisplayIndex];
+		msg.color = aaDisplayColor[aaDisplayIndex++];
+}
+
+static void aa_queue_sounds(uint16_t flags, bool dismissAlert) {
+		aaSoundCount = 0;
+		aaSoundIndex = 0;
+		if (dismissAlert) {
+			if (aas.melody_off) aaSoundQueue[aaSoundCount++] = aas.melody_off;
+			return;
+		}
+
+		const uint8_t levelBit = aa_level_bit(flags);
+		if (levelBit && (aas.threat_melody[levelBit] || aas.melody_on)) {
+			aaSoundQueue[aaSoundCount++] =
+				aas.threat_melody[levelBit] ? aas.threat_melody[levelBit] : aas.melody_on;
+		}
+		for (uint8_t bit : aaThreatPriority) {
+			if (!(flags & (1U << bit))) continue;
+			const uint16_t melody = aas.threat_melody[bit] ? aas.threat_melody[bit] : aas.melody_on;
+			if (melody && aaSoundCount < 13) aaSoundQueue[aaSoundCount++] = melody;
+		}
+		if (!aaSoundCount && (flags & JAAM_FLAG_AIR_ALERT)) {
+			const uint16_t melody = aas.threat_melody[0] ? aas.threat_melody[0] : aas.melody_on;
+			if (melody) aaSoundQueue[aaSoundCount++] = melody;
+		}
+}
+
+void airAlertSoundLoop() {
+		if (aaSoundIndex >= aaSoundCount || mp3_playNow) return;
+		aa_play_melody_number(aaSoundQueue[aaSoundIndex++]);
+}
+
 static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram = false, bool forceSound = false) {
 		flags &= JAAM_FLAG_KNOWN;
 		for (uint8_t i = 0; i < 13; i++) {
@@ -788,7 +896,7 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 		const uint8_t oldLevel = aas.alert_level;
 		const uint16_t oldFlags = aas.threat_flags;
 		const uint8_t level = (flags & JAAM_FLAG_RED) ? 2 : active ? 1 : 0;
-		const int8_t primary = aa_primary_threat(flags);
+		const bool dismissAlert = oldState && !active;
 
 		aas.state = active;
 		aas.alert_level = level;
@@ -802,52 +910,13 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 		if (!forceDisplay && !fl_run_allow && !aas.messages_at_night) {
 			msg.count = 0;
 		} else {
-			// Показываем ВСЕ типы загроз, а не только главный
-			String allThreats = airAlertThreatsText(flags);
-			if (forceDisplay) {
-				// При включенні годинника показувати тільки стан загроз без префіксів
-				msg.text = allThreats.length() > 0
-					? allThreats
-					: (level == 0
-						? txt_alert_no[gs.language]
-						: (level == 2
-							? txt_alert_red[gs.language]
-							: txt_alert_yellow[gs.language]));
-			} else {
-				// При звичайному оновленні - показувати стан при змінах
-				if (active && allThreats.length() > 0) {
-					msg.text = allThreats;
-				} else if (active && aas.text_on.length() > 0) {
-					msg.text = aas.text_on;
-				} else if (!active && oldState && aas.text_off.length() > 0) {
-					// Коли тривога скасовується - показуємо custom повідомлення про відбій
-					msg.text = aas.text_off;
-				} else if (!active && oldState) {
-					// Якщо тривога скасовується і немає custom text - показуємо default
-					msg.text = txt_alert_dismiss[gs.language];
-				} else {
-					msg.text = "";
-				}
-			}
-			if (msg.text.length() == 0 && active) msg.text = aa_default_active_text(flags);
-			msg.color = !active
-				? (aas.color_mode_off > 0 ? aas.color_mode_off : aas.color_off)
-				: level == 2 ? aas.color_red : aas.color_yellow;
+			aa_prepare_display_queue(flags, active, dismissAlert, forceDisplay);
 			messages[MESSAGE_WEB].count = 0;
 			messages[MESSAGE_WEATHER].count = 0;
 			messages[MESSAGE_QUOTE].count = 0;
 			messages[MESSAGE_FORECAST].count = 0;
 			if (!forceDisplay && !fl_run_allow && aas.messages_at_night) {
-			msg.count = msg.text.length() > 0 ? 2 : 0;
-			msg.timer.setInterval(5000);
-		} else {
-			msg.count = msg.text.length() > 0 && !forceDisplay ? 2 : 0;
-			msg.timer.setInterval(5000);
-		}
-			msg.timer.setNext(1);
-			if (msg.text.length() > 0) {
-				jaamNightDisplayActive = !fl_run_allow && aas.messages_at_night;
-				initRString(msg.text, msg.color);
+				jaamNightDisplayActive = aaDisplayCount > 0;
 			}
 		}
 		
@@ -855,7 +924,6 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 		// При звичайному оновленні - тільки нові, але обов'язково при скасуванні тривоги
 		const uint16_t addedFlags = flags & ~oldFlags;
 		const uint16_t newFlags = forceTelegram ? flags : addedFlags;
-		const bool dismissAlert = oldState && !active;  // Тривога була, але тепер її нема
 		if (aas.telegram_messages &&
 			(newFlags || oldState != aas.state || forceTelegram || dismissAlert)) {
 			String tgMessage;
@@ -882,11 +950,8 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 			}
 		}
 		if ((changed || forceSound || dismissAlert) && !forceDisplay) {
-			const uint16_t soundFlags = forceSound ? flags : (dismissAlert ? 0 : addedFlags);
-			const int8_t changedThreat = aa_primary_threat(soundFlags);
-			uint16_t melody = changedThreat >= 0 ? aas.threat_melody[changedThreat] : 0;
-			if (!melody) melody = active ? aas.melody_on : aas.melody_off;
-			aa_play_melody_number(melody);
+			aa_queue_sounds(forceSound ? flags : (dismissAlert ? 0 : addedFlags), dismissAlert);
+			airAlertSoundLoop();
 		}
 }
 

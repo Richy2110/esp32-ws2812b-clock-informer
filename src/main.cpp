@@ -627,6 +627,7 @@ void alarms_pool() {
 			if(cur_Volume<gs.volume_finish) mp3_volume(++cur_Volume);
 		if(alarmStartTime + gs.max_alarm_time * 60 < getTimeU()) alarmsStop(); // будильник своё отработал, наверное не разбудил
 	}
+	if(!alarmStartTime) airAlertSoundLoop();
 }
 
 void loop() {
@@ -942,6 +943,7 @@ void loop() {
 		for(i=0; i<MAX_TMP_MESSAGES; i++) {
 			if(screenIsFree)
 				if( messages[i].count > 0 && messages[i].timer.isReady() ) {
+					if(i == MESSAGE_AIRALERT) airAlertPrepareNextDisplay();
 					initRString(messages[i].text, messages[i].color);
 					messages[i].count--;
 				}
