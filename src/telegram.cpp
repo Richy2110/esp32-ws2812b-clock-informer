@@ -17,6 +17,8 @@
 #include "telegram_translation.h"
 #include "settings.h"
 #include "webClient.h"
+#include "webClient_translation.h"
+#include "weather_icons.h"
 #include "ntp.h"
 #include "barometer.h"
 #include "dfplayer.h"
@@ -85,11 +87,14 @@ bool tb_real_send_message(int64_t chatId, const char* text) {
 		hasRecipient = true;
 		r = bot.sendMessageToAll(ts.tb_chats, text); // отсылка на все номера
 	}
+	// Disable group messages - only send to private chats
+	/*
 	int64_t groupChatId = parse_chat_id(ts.tb_group_chat);
 	if (groupChatId && !is_chat_in_list(ts.tb_chats, groupChatId)) {
 		hasRecipient = true;
 		r = bot.sendMessage(groupChatId, text) && r;
 	}
+	*/
 	const bool sent = hasRecipient && r;
 	LOG(printf_P, PSTR("Send to telegram: %d\n"), sent);
 	return sent;
@@ -250,6 +255,17 @@ static String telegramHandle(TResult& msg) {
 	String original = msg.text;
 	msg.text.trim();
 
+	// Игнорируем сообщения из групп, только обрабатываем приватные чаты
+	// В Telegram приватные чаты имеют положительный ID, группы - отрицательный
+	// Однако позволяем команды /status и /weather из групп
+	if (msg.chatId < 0) {
+		msg.text.toLowerCase();
+		if (!(bot.is_command(msg.text, F("status")) || bot.is_command(msg.text, F("weather")) || msg.text == F("weather"))) {
+			LOG(printf_P, PSTR("Message from group/channel %lld ignored (only /status and /weather allowed)\n"), msg.chatId);
+			return F("");
+		}
+	}
+
 	bool fl_start = false;
 	if(fl_secretWanted) {
 		fl_secretWanted = false;
@@ -331,36 +347,6 @@ static String telegramHandle(TResult& msg) {
 				save_config_security();
 			}
 			return F("Отсылка сообщений отключена.");
-		}
-		if (bot.is_command(msg.text, F("status"))) {
-			sprintf_P(buf, txt_TB_status[gs.language],
-				sec_enable?F("On"):F("Off"),
-				fl_5v?F("+5V"):F("battery"),
-				analogRead(PIN_PHOTO_SENSOR), led_brightness);
-			String sensors = buf;
-#if USE_I2C == 1
-			sensors += String(F("\n")) + currentPressureTemp(buf);
-#endif
-			// Статус тривоги з усіма активними типами небезпеки
-			sensors += F("\n");
-			if (!aas.enable) {
-				sensors += txt_TB_alert_disabled[gs.language];
-			} else if (aas.state) {
-				sensors += txt_TB_alert_active[gs.language];
-				String threats = airAlertThreatsText(airAlertCurrentFlags());
-				if (threats.length()) {
-					sensors += F(":\n");
-					sensors += threats;
-				}
-			} else {
-				sensors += txt_TB_alert_inactive[gs.language];
-			}
-			for(uint8_t i=0; i<MAX_SENSORS; i++) {
-				if(sensor[i].registered >= getTimeU() - ts.sensor_timeout*60) {
-					sensors += "\n/" + String(i) + " " + sensor[i].hostname;
-				}
-			}
-			return sensors;
 		}
 		if (isDigit(msg.text[0])) {
 			// запрос внешнего датчика
@@ -489,10 +475,87 @@ static String telegramHandle(TResult& msg) {
 			return F("Пароль доступа?");
 		}
 	}
+	// Команды доступные для всех (включая группы)
+	if (bot.is_command(msg.text, F("status"))) {
+		sprintf_P(buf, txt_TB_status[gs.language],
+			sec_enable?F("On"):F("Off"),
+			fl_5v?F("+5V"):F("battery"),
+			analogRead(PIN_PHOTO_SENSOR), led_brightness);
+		String sensors = buf;
+#if USE_I2C == 1
+		sensors += String(F("\n")) + currentPressureTemp(buf);
+#endif
+		// Статус тривоги з усіма активними типами небезпеки
+		sensors += F("\n");
+		if (!aas.enable) {
+			sensors += txt_TB_alert_disabled[gs.language];
+		} else if (aas.state) {
+			sensors += txt_TB_alert_active[gs.language];
+			String threats = airAlertThreatsText(airAlertCurrentFlags());
+			if (threats.length()) {
+				sensors += F(":\n");
+				sensors += threats;
+			}
+		} else {
+			sensors += txt_TB_alert_inactive[gs.language];
+		}
+		for(uint8_t i=0; i<MAX_SENSORS; i++) {
+			if(sensor[i].registered >= getTimeU() - ts.sensor_timeout*60) {
+				sensors += "\n/" + String(i) + " " + sensor[i].hostname;
+			}
+		}
+		return sensors;
+	}
+	if (bot.is_command(msg.text, F("weather")) || msg.text == F("weather")) {
+		if (!ws.weather) {
+			return String(txt_TB_weather_not_available[gs.language]);
+		}
+		char txt[1536];
+		char* pos = txt;
+		// Поточна погода
+		pos += sprintf_P(pos, PSTR("*Погода:*\n"));
+		if (ws.weather_icon) {
+			pos += sprintf_P(pos, PSTR("%s "), utf8_to_str(weather_icon_code(wd.weather_code)));
+		}
+		if (ws.temperature) {
+			pos += add_temperature(pos, wd.temperature);
+			pos += sprintf_P(pos, PSTR(" "));
+		}
+		if (ws.humidity) pos += sprintf_P(pos, PSTR("💧 %u%% "), wd.humidity);
+		if (ws.pressure) {
+			pos += add_pressure(pos, wd.pressure);
+			pos += sprintf_P(pos, PSTR(" "));
+		}
+		if (ws.wind_speed && wd.wind_speed >= 2) {
+			pos += sprintf_P(pos, PSTR("💨 "));
+			pos += add_speed(pos, wd.wind_speed, !ws.wind_gusts);
+		}
+		// Прогноз
+		if (ws.forecast_days > 0) {
+			pos += sprintf_P(pos, PSTR("\n\n*Прогноз:*"));
+			for(uint8_t i=0; i<ws.forecast_days; i++) {
+				pos += sprintf_P(pos, PSTR("\n*%s:*"), txt_ForecastDay[i][gs.language]);
+				if (ws.weather_iconF) {
+					pos += sprintf_P(pos, PSTR(" %s"), utf8_to_str(weather_icon_code(fd[i].weather_code)));
+				}
+				if (ws.temperatureF) {
+					pos += sprintf_P(pos, PSTR(" "));
+					pos += add_temperature(pos, fd[i].temperature_min, false, false);
+					pos += sprintf_P(pos, PSTR("…"));
+					pos += add_temperature(pos, fd[i].temperature_max, true, false);
+				}
+				if (ws.wind_speedF && fd[i].wind_speed >= 2) {
+					pos += sprintf_P(pos, PSTR(" 💨 "));
+					pos += add_speed(pos, fd[i].wind_speed, false);
+				}
+			}
+		}
+		return String(txt);
+	}
 	if (fl_start || bot.is_command(msg.text, F("start")) || bot.is_command(msg.text, F("menu"))) {
 		// показать юзер меню (\t - горизонтальное разделение кнопок, \n - вертикальное
   		// (текст сообщения, кнопки)
-		if(fl_auth)	return String(txt_TB_help_if[gs.language]) + F("[MENU]On\tOff\tStatus\tChatID\nLogout\tUptime\tLast 20\tHelp");
+		if(fl_auth)	return String(txt_TB_help_if[gs.language]) + F("[MENU]On\tOff\tStatus\tChatID\nLogout\tUptime\tLast 20\tWeather\tHelp");
 		else return String(txt_TB_help_if[gs.language]) + F("[MENU]Login\tAbout\tChatID");
 	}
 	if (bot.is_command(msg.text, F("stop"))) {

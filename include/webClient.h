@@ -1,12 +1,37 @@
 #ifndef webClient_h
 #define webClient_h
 
+// Weather data structures
+struct weatherData {
+	int utc_offset_seconds;
+	int16_t elevation;
+	float temperature;
+	float apparent_temperature;
+	uint8_t humidity;
+	uint8_t weather_code;
+	uint8_t cloud_cover;
+	float pressure;
+	float wind_speed;
+	float wind_gusts;
+	uint16_t wind_direction;
+};
+
+struct forecastData {
+	uint8_t weather_code;
+	float temperature_max;
+	float temperature_min;
+	float wind_speed;
+	float wind_gusts;
+	uint16_t wind_direction;
+};
+
 uint8_t weatherUpdate(uint8_t wType=0);
 const char* generate_weather_string(char* a);
 const char* generate_forecast_string(char* a);
 int16_t weatherGetElevation();
 float weatherGetTemperature();
 int32_t weatherGetPressure();
+uint32_t weather_icon_code(uint8_t code);
 int add_temperature(char *buf, float t, bool units=true, bool dec=true);
 int add_pressure(char *buf, float p);
 int add_speed(char *buf, float v, bool units=true);
@@ -58,5 +83,8 @@ extern const char* PROGMEM txt_alert_red[LANGUAGES];
 #define FORECAST 1	// прогноз погоды
 
 #define FORECAST_DAYS 3 // количество дней для прогноза погоды
+
+extern weatherData wd;
+extern forecastData fd[FORECAST_DAYS];
 
 #endif

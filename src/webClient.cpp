@@ -27,7 +27,10 @@
 #include <StringConverters.h>
 #include "runningText.h"
 #include "dfplayer.h"
-#include "telegram.h"
+
+// Forward declarations to avoid circular dependency
+void tb_send_msg(const char* text);
+void tb_send_msg(const String& text);
 
 #ifdef ESP32
 WiFiClientSecure WEB_S;
@@ -50,28 +53,8 @@ void https_Init() {
 	fl_https_notInit = false;
 }
 
-struct weatherData {
-	int utc_offset_seconds;
-	int16_t elevation;
-	float temperature;
-	float apparent_temperature;
-	uint8_t humidity;
-	uint8_t weather_code;
-	uint8_t cloud_cover;
-	float pressure;
-	float wind_speed;
-	float wind_gusts;
-	uint16_t wind_direction;
-} wd;
-
-struct forecastData {
-	uint8_t weather_code;
-	float temperature_max;
-	float temperature_min;
-	float wind_speed;
-	float wind_gusts;
-	uint16_t wind_direction;
-} fd[FORECAST_DAYS];
+weatherData wd;
+forecastData fd[FORECAST_DAYS];
 
 const char* EMPTY PROGMEM = "";
 const char* SPACE PROGMEM = " ";

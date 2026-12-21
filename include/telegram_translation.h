@@ -42,6 +42,7 @@ const char PROGMEM T_TB_help_en[] =
 	"/Stop - hide the menu.\n"
 	"On/Off - enable/disable security mode.\n"
 	"/Status - power, lighting, air-alert threats and external sensors.\n"
+	"/Weather - current weather, forecast for today and tomorrow.\n"
 	"/ChatID - this chat's ID.\n"
 	"Login/Logout - authorization.\n"
 	"/Uptime - uptime.\n"
@@ -52,7 +53,7 @@ const char PROGMEM T_TB_help_en[] =
 	"/unpin - unpin.\n"
 	"show/send some_text - display text on the screen."
 #ifdef SRX
-	"play X - start playing track number X, 0 - turn off\n"
+	"\nplay X - start playing track number X, 0 - turn off\n"
 	"volume X - set volume to X"
 #endif
 ;
@@ -62,6 +63,7 @@ const char PROGMEM T_TB_help_ru[] =
 	"/Stop - спрятать меню.\n"
 	"On/Off - включить/выключить режим охраны.\n"
 	"/Status - питание, освещение, типы тревог и внешние датчики.\n"
+	"/Weather - текущая погода, прогноз на сегодня и завтра.\n"
 	"/ChatID - id этого чата.\n"
 	"Login/Logout - авторизация.\n"
 	"/Uptime - время работы.\n"
@@ -82,6 +84,7 @@ const char PROGMEM T_TB_help_ua[] =
 	"/Stop - заховати меню.\n" 
 	"On/Off - увімкнути/вимкнути режим охорони.\n" 
 	"/Status - живлення, освітлення, типи тривог та зовнішні датчики.\n"
+	"/Weather - поточна погода, прогноз на сьогодні та завтра.\n"
 	"/ChatID - id цього чату.\n" 
 	"Login/Logout - авторизація.\n" 
 	"/Uptime - час роботи.\n" 
@@ -192,5 +195,10 @@ const char PROGMEM T_TB_alarm_stopped_en[] = "Alarm stopped";
 const char PROGMEM T_TB_alarm_stopped_ru[] = "Будильник отключен";
 const char PROGMEM T_TB_alarm_stopped_ua[] = "Будильник вимкнено";
 const char* PROGMEM txt_TB_alarm_stopped[LANGUAGES] = {T_TB_alarm_stopped_en, T_TB_alarm_stopped_ru, T_TB_alarm_stopped_ua};
+
+const char PROGMEM T_TB_weather_not_available_en[] = "Weather data not available. Configure weather in settings.";
+const char PROGMEM T_TB_weather_not_available_ru[] = "Данные о погоде недоступны. Настройте погоду в параметрах.";
+const char PROGMEM T_TB_weather_not_available_ua[] = "Дані про погоду недоступні. Налаштуйте погоду в параметрах.";
+const char* PROGMEM txt_TB_weather_not_available[LANGUAGES] = {T_TB_weather_not_available_en, T_TB_weather_not_available_ru, T_TB_weather_not_available_ua};
 
 #endif
