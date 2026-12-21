@@ -31,9 +31,9 @@ const char PROGMEM T_TB_help_if_ru[] = "/help если надо";
 const char PROGMEM T_TB_help_if_ua[] = "/help якщо треба";
 const char* PROGMEM txt_TB_help_if[LANGUAGES] = {T_TB_help_if_en, T_TB_help_if_ru, T_TB_help_if_ua};
 
-const char PROGMEM T_TB_about_en[] = "Richy2110 clock controller: status, alerts, security, logs, external sensors, matrix text, sound and volume control.";
-const char PROGMEM T_TB_about_ru[] = "Управление часами Richy2110: статус, тревоги, охрана, журнал, внешние датчики, текст на матрице, звук и громкость.";
-const char PROGMEM T_TB_about_ua[] = "Керування годинником Richy2110: стан, тривоги, охорона, журнал, зовнішні датчики, текст на матриці, звук і гучність.";
+const char PROGMEM T_TB_about_en[] = "Richy2110 clock controller: status, weather, alerts, security, logs, external sensors, matrix text, sound and volume control.";
+const char PROGMEM T_TB_about_ru[] = "Управление часами Richy2110: статус, погода, тревоги, охрана, журнал, внешние датчики, текст на матрице, звук и громкость.";
+const char PROGMEM T_TB_about_ua[] = "Керування годинником Richy2110: стан, погода, тривоги, охорона, журнал, зовнішні датчики, текст на матриці, звук і гучність.";
 const char* PROGMEM txt_TB_about[LANGUAGES] = {T_TB_about_en, T_TB_about_ru, T_TB_about_ua};
 
 const char PROGMEM T_TB_help_en[] =
@@ -41,8 +41,8 @@ const char PROGMEM T_TB_help_en[] =
 	"/Start (menu) - show the menu.\n"
 	"/Stop - hide the menu.\n"
 	"On/Off - enable/disable security mode.\n"
-	"/Status - power, lighting, air-alert threats and external sensors.\n"
-	"/Weather - current weather, forecast for today and tomorrow.\n"
+	"/Status - power, lighting, air-alert threats and external sensors. (works in groups)\n"
+	"/Weather - current weather, forecast for today and tomorrow. (works in groups)\n"
 	"/ChatID - this chat's ID.\n"
 	"Login/Logout - authorization.\n"
 	"/Uptime - uptime.\n"
@@ -62,8 +62,8 @@ const char PROGMEM T_TB_help_ru[] =
 	"/Start (menu) - показать меню.\n"
 	"/Stop - спрятать меню.\n"
 	"On/Off - включить/выключить режим охраны.\n"
-	"/Status - питание, освещение, типы тревог и внешние датчики.\n"
-	"/Weather - текущая погода, прогноз на сегодня и завтра.\n"
+	"/Status - питание, освещение, типы тревог и внешние датчики. (работает в группах)\n"
+	"/Weather - текущая погода, прогноз на сегодня и завтра. (работает в группах)\n"
 	"/ChatID - id этого чата.\n"
 	"Login/Logout - авторизация.\n"
 	"/Uptime - время работы.\n"
@@ -83,8 +83,8 @@ const char PROGMEM T_TB_help_ua[] =
 	"/Start (menu) - показати меню.\n" 
 	"/Stop - заховати меню.\n" 
 	"On/Off - увімкнути/вимкнути режим охорони.\n" 
-	"/Status - живлення, освітлення, типи тривог та зовнішні датчики.\n"
-	"/Weather - поточна погода, прогноз на сьогодні та завтра.\n"
+	"/Status - живлення, освітлення, типи тривог та зовнішні датчики. (працює в групах)\n"
+	"/Weather - поточна погода, прогноз на сьогодні та завтра. (працює в групах)\n"
 	"/ChatID - id цього чату.\n" 
 	"Login/Logout - авторизація.\n" 
 	"/Uptime - час роботи.\n" 
