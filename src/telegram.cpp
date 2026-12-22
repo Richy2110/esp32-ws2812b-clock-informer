@@ -83,18 +83,17 @@ bool tb_real_send_message(int64_t chatId, const char* text) {
 	if (chatId) {
 		return bot.sendMessage(chatId, text);
 	}
+	// Send alert and all-clear notifications to group chat
+	int64_t groupChatId = parse_chat_id(ts.tb_group_chat);
+	if (groupChatId) {
+		hasRecipient = true;
+		r = bot.sendMessage(groupChatId, text);
+	}
+	// Also send to private chats if configured
 	if (ts.tb_chats.length() > 0) {
 		hasRecipient = true;
-		r = bot.sendMessageToAll(ts.tb_chats, text); // отсылка на все номера
+		r = bot.sendMessageToAll(ts.tb_chats, text) && r;
 	}
-	// Disable group messages - only send to private chats
-	/*
-	int64_t groupChatId = parse_chat_id(ts.tb_group_chat);
-	if (groupChatId && !is_chat_in_list(ts.tb_chats, groupChatId)) {
-		hasRecipient = true;
-		r = bot.sendMessage(groupChatId, text) && r;
-	}
-	*/
 	const bool sent = hasRecipient && r;
 	LOG(printf_P, PSTR("Send to telegram: %d\n"), sent);
 	return sent;
