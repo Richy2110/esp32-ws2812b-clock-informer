@@ -824,8 +824,8 @@ static void aa_prepare_display_queue(uint16_t flags, bool active, bool dismissAl
 			}
 		}
 
-		msg.count = aaDisplayCount;
-		msg.timer.setInterval(5000);
+		msg.count = aaDisplayCount * 2;
+		msg.timer.setInterval(1000);
 		msg.timer.setNext(1);
 		if (!aaDisplayCount) {
 			msg.text = "";
@@ -834,10 +834,11 @@ static void aa_prepare_display_queue(uint16_t flags, bool active, bool dismissAl
 }
 
 void airAlertPrepareNextDisplay() {
-		if (aaDisplayIndex >= aaDisplayCount) return;
+		if (aaDisplayCount == 0) return;
 		temp_text& msg = messages[MESSAGE_AIRALERT];
-		msg.text = aaDisplayText[aaDisplayIndex];
-		msg.color = aaDisplayColor[aaDisplayIndex++];
+		const uint8_t displayIndex = aaDisplayIndex++ % aaDisplayCount;
+		msg.text = aaDisplayText[displayIndex];
+		msg.color = aaDisplayColor[displayIndex];
 }
 
 static void aa_queue_sounds(uint16_t flags, bool dismissAlert) {
@@ -892,13 +893,14 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 		temp_text& msg = messages[MESSAGE_AIRALERT];
 		if (!forceDisplay && !fl_run_allow && !aas.messages_at_night) {
 			msg.count = 0;
+			jaamNightDisplayActive = false;
 		} else {
 			aa_prepare_display_queue(flags, active, dismissAlert, forceDisplay);
 			messages[MESSAGE_WEB].count = 0;
 			messages[MESSAGE_WEATHER].count = 0;
 			messages[MESSAGE_QUOTE].count = 0;
 			messages[MESSAGE_FORECAST].count = 0;
-			if (!forceDisplay && !fl_run_allow && aas.messages_at_night) {
+			if (!fl_run_allow) {
 				jaamNightDisplayActive = aaDisplayCount > 0;
 			}
 		}
@@ -946,7 +948,9 @@ void airAlertNotifyCurrent() {
 }
 
 bool airAlertNightDisplayActive() {
-		if (screenIsFree) jaamNightDisplayActive = false;
+		if (screenIsFree && messages[MESSAGE_AIRALERT].count == 0) {
+			jaamNightDisplayActive = false;
+		}
 		return jaamNightDisplayActive;
 }
 

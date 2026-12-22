@@ -907,12 +907,15 @@ void loop() {
 	#endif
 
 	// если экран освободился, то выбор, что сейчас надо выводить.
-	// проверка разрешения выводить бегущую строку
-	if(fl_run_allow && alarmStartTime == 0 && millis()-last_time_display > 1000UL*gs.minim_show)  {
+	// Ночное сообщение тревоги должно выводиться даже при остановленных обычных строках.
+	const bool nightAlertWaiting = !fl_run_allow &&
+		messages[MESSAGE_AIRALERT].count > 0 && airAlertNightDisplayActive();
+	if((fl_run_allow || nightAlertWaiting) && alarmStartTime == 0 &&
+		millis()-last_time_display > 1000UL*gs.minim_show)  {
 		fl_save = false;
 		// в приоритете бегущая строка
-		for(i=0; i<MAX_RUNNING; i++)
-			if(screenIsFree) // дополнительная проверка нужна потому, что статус может поменяться в каждом цикле
+		for(i=0; fl_run_allow && i<MAX_RUNNING; i++)
+			if(screenIsFree && fl_run_allow) // дополнительная проверка нужна потому, что статус может поменяться в каждом цикле
 				if(textTimer[i].isReady() && (texts[i].repeat_mode & 512)) {
 					fl_doit = false;
 					t = getTime();
@@ -941,7 +944,8 @@ void loop() {
 		if(fl_save) save_config_texts();
 		// затем строки для "моментального" отображения
 		for(i=0; i<MAX_TMP_MESSAGES; i++) {
-			if(screenIsFree)
+			if(screenIsFree && (fl_run_allow ||
+				(i == MESSAGE_AIRALERT && nightAlertWaiting)))
 				if( messages[i].count > 0 && messages[i].timer.isReady() ) {
 					if(i == MESSAGE_AIRALERT) airAlertPrepareNextDisplay();
 					initRString(messages[i].text, messages[i].color);
@@ -949,7 +953,7 @@ void loop() {
 				}
 		}
 		// затем температура и давление
-		if(fl_barometerIsInit && screenIsFree && showTermTimer.isReady()) {
+		if(fl_run_allow && fl_barometerIsInit && screenIsFree && showTermTimer.isReady()) {
 			if(ws.tiny_term)
 				printTinyText(currentPressureTemp(timeString, true),
 					ws.term_color_mode > 0 ? ws.term_color_mode: ws.term_color, 1);
@@ -958,7 +962,7 @@ void loop() {
 					ws.term_color_mode > 0 ? ws.term_color_mode: ws.term_color);
 		}
 		// затем дата
-		if(!fl_timeNotSync && screenIsFree && clockDate.isReady()) {
+		if(fl_run_allow && !fl_timeNotSync && screenIsFree && clockDate.isReady()) {
 			uint32_t date_color = gs.show_date_color > 0 ? gs.show_date_color: gs.show_date_color0;
 			if(gs.tiny_date) {
 				if(gs.show_date_short & 1) printTinyText(dateCurrentTextShort(timeString, true), date_color);
