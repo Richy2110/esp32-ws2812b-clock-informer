@@ -31,6 +31,8 @@ static String telegramHandle(TResult& msg);
 bool fl_secretWanted = false;
 time_t last_telegram = 0;
 int8_t pinned = -1;
+static uint8_t pollFailures = 0;
+static const uint32_t TELEGRAM_POLL_RETRY_BASE = 15000UL;
 
 int64_t parse_chat_id(const String& value) {
 	char* end = nullptr;
@@ -56,7 +58,9 @@ bool is_chat_in_list(const String& chats, int64_t chatId) {
 // Установка токена и списка подписанных чатов
 void setup_telegram() {
 	// bot.setChatID(bot.extractFirstNumber(ts.tb_chats)); // не нужно, так как передаётся при каждой отправке
+	bot.client.stop();
 	bot.setBotToken(ts.tb_token);
+	pollFailures = 0;
 }
 
 // Инициализация бота
@@ -65,8 +69,17 @@ void init_telegram() {
 	bot.attachCallback(telegramCallback);
 }
 
+void tb_network_reconnected() {
+	bot.client.stop();
+	pollFailures = 0;
+	last_telegram = 0;
+	telegramTimer.setNext(100);
+}
+
 // Опрос телеграмм в ожидании команд для обработки
 void tb_tick() {
+	if (ts.tb_rate == 0) return;
+
 	// проверка времени ускорения работы telegram
 	if(last_telegram)
 		if(getTimeU() - last_telegram > ts.tb_accelerate) {
@@ -74,7 +87,21 @@ void tb_tick() {
 			last_telegram = 0;
 		}
 	// собственно сам запрос новых сообщений телеграм
-	if (bot.checkMessage(true) < 0) telegramTimer.setNext(ts.tb_ban * 1000UL);
+	const int result = bot.checkMessage(true);
+	if (result >= 0) {
+		pollFailures = 0;
+		return;
+	}
+
+	bot.client.stop();
+	if (pollFailures < 8) pollFailures++;
+	const uint32_t multiplier = 1UL << (pollFailures - 1);
+	const uint32_t retryDelayCandidate = TELEGRAM_POLL_RETRY_BASE * multiplier;
+	const uint32_t retryDelayLimit = static_cast<uint32_t>(ts.tb_ban) * 1000UL;
+	const uint32_t retryDelay =
+		retryDelayCandidate < retryDelayLimit ? retryDelayCandidate : retryDelayLimit;
+	telegramTimer.setNext(retryDelay);
+	LOG(printf_P, PSTR("Telegram polling error %d, retry in %lu ms\n"), result, retryDelay);
 }
 
 bool tb_real_send_message(int64_t chatId, const char* text) {

@@ -404,8 +404,11 @@ uint32_t networkErrorPenalty(uint8_t& errorCounter) {
 
 // все функции, которые используют сеть, из основного цикла для возможности работы на втором ядре esp32
 void network_pool() {
+	static bool telegramNetworkConnected = false;
 	wifi_process();
 	if( wifi_isConnected ) {
+		if (!telegramNetworkConnected) tb_network_reconnected();
+		telegramNetworkConnected = true;
 		// установка времени по ntp.
 		if ( fl_timeNotSync || fl_needStartTime )
 			// первичная установка времени. Если по каким-то причинам опрос не удался, повторять не чаще, чем раз в секунду.
@@ -465,6 +468,8 @@ void network_pool() {
 		if( fl_ntpRequestIsSend )
 			if( syncTime() )
 				if( gs.tz_adjust && ! ws.weather ) weatherUpdate();
+	} else {
+		telegramNetworkConnected = false;
 	}
 }
 
