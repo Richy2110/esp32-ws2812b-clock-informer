@@ -555,12 +555,11 @@ void save_telegram() {
 	web.to_string(F("tb_name"), ts.tb_name);
 	bool fl_setTelegram = web.to_string(F("tb_chats"), ts.tb_chats);
 	fl_setTelegram |= web.to_string(F("tb_token"), ts.tb_token);
-	web.to_string(F("tb_group_chat"), ts.tb_group_chat);
-	web.to_string(F("tb_secret"), ts.tb_secret);
-	if( web.to_int(F("tb_rate"), ts.tb_rate, 0, 3600) )
-		telegramTimer.setInterval(1000U * ts.tb_rate);
-	web.to_int(F("tb_accelerated"), ts.tb_accelerated, 1, 600);
-	web.to_int(F("tb_accelerate"), ts.tb_accelerate, 1, 3600);
+	fl_setTelegram |= web.to_string(F("tb_group_chat"), ts.tb_group_chat);
+	fl_setTelegram |= web.to_string(F("tb_secret"), ts.tb_secret);
+	fl_setTelegram |= web.to_int(F("tb_rate"), ts.tb_rate, 0, 3600);
+	fl_setTelegram |= web.to_int(F("tb_accelerated"), ts.tb_accelerated, 1, 600);
+	fl_setTelegram |= web.to_int(F("tb_accelerate"), ts.tb_accelerate, 1, 3600);
 	web.to_int(F("tb_ban"), ts.tb_ban, 900, 3600);
 	web.to_int(F("rcount"), ts.rcount, 1, 32000);
 	web.to_int(F("rint"), ts.rint, 1, 65000);

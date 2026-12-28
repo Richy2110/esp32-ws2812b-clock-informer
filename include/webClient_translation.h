@@ -294,4 +294,81 @@ static const char* PROGMEM txt_ForecastDay[FORECAST_DAYS][LANGUAGES] = {
 	{T_AfterTomorrow_en, T_AfterTomorrow_ru, T_AfterTomorrow_ua}
 };
 
+// Air Alert translations
+static const char PROGMEM T_alert_no_en[] = "No alert";
+static const char PROGMEM T_alert_no_ru[] = "Нет тревоги";
+static const char PROGMEM T_alert_no_ua[] = "Немає тривоги";
+static const char* PROGMEM txt_alert_no[LANGUAGES] = {T_alert_no_en, T_alert_no_ru, T_alert_no_ua};
+
+static const char PROGMEM T_alert_dismiss_en[] = "Alert dismissed";
+static const char PROGMEM T_alert_dismiss_ru[] = "Отбой тревоги";
+static const char PROGMEM T_alert_dismiss_ua[] = "Відбій тривоги";
+static const char* PROGMEM txt_alert_dismiss[LANGUAGES] = {T_alert_dismiss_en, T_alert_dismiss_ru, T_alert_dismiss_ua};
+
+static const char PROGMEM T_aa_tg_alert_en[] = "🚨 Air alert!\n";
+static const char PROGMEM T_aa_tg_alert_ru[] = "🚨 Воздушная тревога!\n";
+static const char PROGMEM T_aa_tg_alert_ua[] = "🚨 Повітряна тривога!\n";
+static const char* PROGMEM txt_aa_tg_alert[LANGUAGES] = {T_aa_tg_alert_en, T_aa_tg_alert_ru, T_aa_tg_alert_ua};
+
+static const char PROGMEM T_aa_no_threats_en[] = "No active threats";
+static const char PROGMEM T_aa_no_threats_ru[] = "Нет активных угроз";
+static const char PROGMEM T_aa_no_threats_ua[] = "Немає активних загроз";
+static const char* PROGMEM txt_aa_no_threats[LANGUAGES] = {T_aa_no_threats_en, T_aa_no_threats_ru, T_aa_no_threats_ua};
+
+static const char PROGMEM T_aa_t0_en[] = "Air alert";
+static const char PROGMEM T_aa_t0_ru[] = "Воздушная тревога";
+static const char PROGMEM T_aa_t0_ua[] = "Повітряна тривога";
+static const char PROGMEM T_aa_t1_en[] = "Artillery threat";
+static const char PROGMEM T_aa_t1_ru[] = "Артиллерийская опасность";
+static const char PROGMEM T_aa_t1_ua[] = "Артилерійська небезпека";
+static const char PROGMEM T_aa_t2_en[] = "Street fighting";
+static const char PROGMEM T_aa_t2_ru[] = "Уличные бои";
+static const char PROGMEM T_aa_t2_ua[] = "Вуличні бої";
+static const char PROGMEM T_aa_t3_en[] = "Chemical threat";
+static const char PROGMEM T_aa_t3_ru[] = "Химическая опасность";
+static const char PROGMEM T_aa_t3_ua[] = "Хімічна небезпека";
+static const char PROGMEM T_aa_t4_en[] = "Nuclear threat";
+static const char PROGMEM T_aa_t4_ru[] = "Ядерная опасность";
+static const char PROGMEM T_aa_t4_ua[] = "Ядерна небезпека";
+static const char PROGMEM T_aa_t5_en[] = "UAV threat";
+static const char PROGMEM T_aa_t5_ru[] = "Угроза БПЛА";
+static const char PROGMEM T_aa_t5_ua[] = "Загроза БПЛА";
+static const char PROGMEM T_aa_t6_en[] = "Missile threat";
+static const char PROGMEM T_aa_t6_ru[] = "Ракетная угроза";
+static const char PROGMEM T_aa_t6_ua[] = "Ракетна загроза";
+static const char PROGMEM T_aa_t7_en[] = "Aerial bomb threat";
+static const char PROGMEM T_aa_t7_ru[] = "Угроза КАБ";
+static const char PROGMEM T_aa_t7_ua[] = "Загроза КАБ";
+static const char PROGMEM T_aa_t8_en[] = "Ballistic threat";
+static const char PROGMEM T_aa_t8_ru[] = "Баллистическая угроза";
+static const char PROGMEM T_aa_t8_ua[] = "Балістична загроза";
+static const char PROGMEM T_aa_t9_en[] = "Explosions";
+static const char PROGMEM T_aa_t9_ru[] = "Взрывы";
+static const char PROGMEM T_aa_t9_ua[] = "Вибухи";
+static const char PROGMEM T_aa_t10_en[] = "Recon drone";
+static const char PROGMEM T_aa_t10_ru[] = "Разведывательный дрон";
+static const char PROGMEM T_aa_t10_ua[] = "Розвідувальний дрон";
+static const char PROGMEM T_aa_t11_en[] = "Yellow alert level";
+static const char PROGMEM T_aa_t11_ru[] = "Жёлтый уровень тревоги";
+static const char PROGMEM T_aa_t11_ua[] = "Жовтий рівень тривоги";
+static const char PROGMEM T_aa_t12_en[] = "Red alert level";
+static const char PROGMEM T_aa_t12_ru[] = "Красный уровень тревоги";
+static const char PROGMEM T_aa_t12_ua[] = "Червоний рівень тривоги";
+
+static const char* PROGMEM txt_aa_threat[13][LANGUAGES] = {
+	{T_aa_t0_en, T_aa_t0_ru, T_aa_t0_ua},
+	{T_aa_t1_en, T_aa_t1_ru, T_aa_t1_ua},
+	{T_aa_t2_en, T_aa_t2_ru, T_aa_t2_ua},
+	{T_aa_t3_en, T_aa_t3_ru, T_aa_t3_ua},
+	{T_aa_t4_en, T_aa_t4_ru, T_aa_t4_ua},
+	{T_aa_t5_en, T_aa_t5_ru, T_aa_t5_ua},
+	{T_aa_t6_en, T_aa_t6_ru, T_aa_t6_ua},
+	{T_aa_t7_en, T_aa_t7_ru, T_aa_t7_ua},
+	{T_aa_t8_en, T_aa_t8_ru, T_aa_t8_ua},
+	{T_aa_t9_en, T_aa_t9_ru, T_aa_t9_ua},
+	{T_aa_t10_en, T_aa_t10_ru, T_aa_t10_ua},
+	{T_aa_t11_en, T_aa_t11_ru, T_aa_t11_ua},
+	{T_aa_t12_en, T_aa_t12_ru, T_aa_t12_ua}
+};
+
 #endif

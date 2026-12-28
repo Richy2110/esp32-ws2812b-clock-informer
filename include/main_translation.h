@@ -76,4 +76,54 @@ const char PROGMEM T_ftp_enable_ru[] = "FTP для загрузки файлов
 const char PROGMEM T_ftp_enable_ua[] = "FTP для завантаження файлів включений IP: %s";
 const char* PROGMEM txt_ftp_enable[LANGUAGES] = {T_ftp_enable_en, T_ftp_enable_ru, T_ftp_enable_ua};
 
+const char PROGMEM T_btn_menu_en[] = "1-Alert, alarm off 2-IP 3-WiFi";
+const char PROGMEM T_btn_menu_ru[] = "1-Статус тревоги, отключение будильника 2-IP-адрес часов 3-Сброс WiFi";
+const char PROGMEM T_btn_menu_ua[] = "1-Статус тривоги, відключення будильника 2-IP-адреса годинника 3-Скидання WiFi";
+const char* PROGMEM txt_btn_menu[LANGUAGES] = {T_btn_menu_en, T_btn_menu_ru, T_btn_menu_ua};
+
+const char PROGMEM T_alarm_stopped_en[] = "Alarm stopped";
+const char PROGMEM T_alarm_stopped_ru[] = "Будильник отключен";
+const char PROGMEM T_alarm_stopped_ua[] = "Будильник вимкнено";
+const char* PROGMEM txt_alarm_stopped[LANGUAGES] = {T_alarm_stopped_en, T_alarm_stopped_ru, T_alarm_stopped_ua};
+
+const char PROGMEM T_alert_on_en[] = "Alert";
+const char PROGMEM T_alert_on_ru[] = "Тревога";
+const char PROGMEM T_alert_on_ua[] = "Тривога";
+const char* PROGMEM txt_alert_on[LANGUAGES] = {T_alert_on_en, T_alert_on_ru, T_alert_on_ua};
+
+const char PROGMEM T_alert_off_en[] = "No alert";
+const char PROGMEM T_alert_off_ru[] = "Нет тревоги";
+const char PROGMEM T_alert_off_ua[] = "Немає тривоги";
+const char* PROGMEM txt_alert_off[LANGUAGES] = {T_alert_off_en, T_alert_off_ru, T_alert_off_ua};
+
+const char PROGMEM T_alert_disabled_en[] = "Alerts off";
+const char PROGMEM T_alert_disabled_ru[] = "Тревога отключена";
+const char PROGMEM T_alert_disabled_ua[] = "Тривога вимкнена";
+const char* PROGMEM txt_alert_disabled[LANGUAGES] = {T_alert_disabled_en, T_alert_disabled_ru, T_alert_disabled_ua};
+
+const char PROGMEM T_wifi_reset_prompt_en[] = "WiFi Reset? Press 2x";
+const char PROGMEM T_wifi_reset_prompt_ru[] = "Сбросить настройки WiFi? Нажмите 2 раза!";
+const char PROGMEM T_wifi_reset_prompt_ua[] = "Скидання налаштувань WiFi? Натисніть 2 рази!";
+const char* PROGMEM txt_wifi_reset_prompt[LANGUAGES] = {T_wifi_reset_prompt_en, T_wifi_reset_prompt_ru, T_wifi_reset_prompt_ua};
+
+const char PROGMEM T_wifi_reset_done_en[] = "WiFi Reset";
+const char PROGMEM T_wifi_reset_done_ru[] = "Сброс WiFi";
+const char PROGMEM T_wifi_reset_done_ua[] = "Скидання WiFi";
+const char* PROGMEM txt_wifi_reset_done[LANGUAGES] = {T_wifi_reset_done_en, T_wifi_reset_done_ru, T_wifi_reset_done_ua};
+
+const char PROGMEM T_wifi_reset_cancelled_en[] = "Cancelled";
+const char PROGMEM T_wifi_reset_cancelled_ru[] = "Отменено";
+const char PROGMEM T_wifi_reset_cancelled_ua[] = "Скасовано";
+const char* PROGMEM txt_wifi_reset_cancelled[LANGUAGES] = {T_wifi_reset_cancelled_en, T_wifi_reset_cancelled_ru, T_wifi_reset_cancelled_ua};
+
+const char PROGMEM T_sec_move_en[] = "Motion detected";
+const char PROGMEM T_sec_move_ru[] = "Возможно движение";
+const char PROGMEM T_sec_move_ua[] = "Можливий рух";
+const char* PROGMEM txt_sec_move[LANGUAGES] = {T_sec_move_en, T_sec_move_ru, T_sec_move_ua};
+
+const char PROGMEM T_sec_brightness_en[] = "Lighting changed: %i -> %i";
+const char PROGMEM T_sec_brightness_ru[] = "Изменилось освещение: %i -> %i";
+const char PROGMEM T_sec_brightness_ua[] = "Змінилося освітлення: %i -> %i";
+const char* PROGMEM txt_sec_brightness[LANGUAGES] = {T_sec_brightness_en, T_sec_brightness_ru, T_sec_brightness_ua};
+
 #endif

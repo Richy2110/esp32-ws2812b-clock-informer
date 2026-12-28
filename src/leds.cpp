@@ -10,18 +10,24 @@
 
 CRGB leds[NUM_LEDS], ledsNext[NUM_LEDS];
 
-DEFINE_GRADIENT_PALETTE(gothicPaletteGradient) {
-	0, 150, 0, 10,
-	32, 120, 0, 45,
-	64, 85, 0, 95,
-	96, 45, 5, 110,
-	128, 15, 15, 115,
-	160, 25, 45, 115,
-	192, 40, 75, 105,
-	224, 95, 25, 60,
-	255, 150, 0, 10
-};
-CRGBPalette16 gothicPalette = gothicPaletteGradient;
+const CRGBPalette16 gothicPalette(
+	CRGB(150, 0, 10),
+	CRGB(135, 0, 28),
+	CRGB(120, 0, 45),
+	CRGB(102, 0, 70),
+	CRGB(85, 0, 95),
+	CRGB(65, 3, 103),
+	CRGB(45, 5, 110),
+	CRGB(30, 10, 113),
+	CRGB(15, 15, 115),
+	CRGB(20, 30, 115),
+	CRGB(25, 45, 115),
+	CRGB(33, 60, 110),
+	CRGB(40, 75, 105),
+	CRGB(68, 50, 83),
+	CRGB(95, 25, 60),
+	CRGB(123, 13, 35)
+);
 bool screenIsFree = true; // экран свободен (текст полностью прокручен, слайды выведены)
 bool itsTinyText = false; // сейчас время выводить слайды (tiny) вместо бегущей строки
 

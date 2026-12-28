@@ -7,14 +7,10 @@
 */
 
 #include <Arduino.h>
-#ifdef ESP32
-#include <HTTPClient.h>
-#else // ESP8266
-#include <ESP8266HTTPClient.h>
+#ifdef ESP8266
 #include <WiFiClientSecureBearSSL.h>
 #endif
 #include <WiFiClientSecure.h>
-#include <WiFiClient.h>
 #include <base64.h>
 #include <ArduinoJson.h>
 #include "defines.h"
@@ -27,30 +23,26 @@
 #include <StringConverters.h>
 #include "runningText.h"
 #include "dfplayer.h"
+#include "asyncHTTP_global.h"
 
 // Forward declarations to avoid circular dependency
 void tb_send_msg(const char* text);
 void tb_send_msg(const String& text);
 
-#ifdef ESP32
-WiFiClientSecure WEB_S;
-#endif
-#ifdef ESP8266
-BearSSL::WiFiClientSecure WEB_S;
-#endif
-WiFiClient WEB_P;
-HTTPClient httpReq;
+AsyncHTTP httpClient;
 
 Quote_Server quote;
 
-bool fl_https_notInit = true;
+static bool httpClientConfigured = false;
+static bool jaamRestInFlight = false;
 
-void https_Init() {
-	#ifdef ESP8266
-	WEB_S.setBufferSizes(1536, 256);
-	#endif
-	WEB_S.setInsecure();
-	fl_https_notInit = false;
+static void ensureHttpConfigured() {
+	if (!httpClientConfigured) {
+		httpClient.setFollowRedirects(true);
+		httpClient.setMaxBodySize(32768);
+		httpClient.setKeepAlive(0); // сразу закрывать сокет, чтобы не держать лишний TLS буфер в RAM
+		httpClientConfigured = true;
+	}
 }
 
 weatherData wd;
@@ -436,14 +428,12 @@ int32_t weatherGetPressure() {
 3 - ошибка сети
 */
 
-uint8_t weatherUpdate(uint8_t wType) {
-	if (fl_https_notInit) https_Init();
-	// WiFiClient WEB_client;
-	// HTTPClient httpReq;
+// Запрос обновления информации о погоде и прогнозе (асинхронно)
+void weatherUpdate(uint8_t wType) {
+	ensureHttpConfigured();
 
 	char LatLong[50];
 	sprintf_P(LatLong, PSTR("latitude=%.4f&longitude=%.4f"), gs.latitude, gs.longitude);
-	uint8_t status = 1;
 	#ifdef USE_HTTPS
 	String req = F("https");
 	#else
@@ -456,18 +446,23 @@ uint8_t weatherUpdate(uint8_t wType) {
 	else
 		req += F("&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms&timeformat=unixtime&timezone=auto&past_days=0&forecast_days=1");
 	LOG(println, req);
-	if (httpReq.begin(WEB_P, req)) {
-		int httpCode = httpReq.GET();
-		LOG(printf_P, PSTR("http answer code: %i, %s\n"), httpCode, httpReq.errorToString(httpCode).c_str());
-		if( httpCode == HTTP_CODE_OK || httpCode == HTTP_CODE_MOVED_PERMANENTLY )
-			if( wType == FORECAST )
-				status = parseForecast(httpReq.getString().c_str()); // простой прогноз на 3 дня, включая текущий
+	httpClient.get(req, [wType](AsyncHttpResponse& res) {
+		if (res.isSuccess()) {
+			if (wType == FORECAST) {
+				if (parseForecast(res.body.c_str())) errors_forecast = 0;
+				else syncForecastTimer.setNext(networkErrorPenalty(errors_forecast));
+			} else {
+				if (parseWeather(res.body.c_str())) errors_weather = 0;
+				else syncWeatherTimer.setNext(networkErrorPenalty(errors_weather));
+			}
+		} else {
+			LOG(printf_P, PSTR("Weather error: %d (%s)\n"), res.code, res.errorString().c_str());
+			if (wType == FORECAST)
+				syncForecastTimer.setNext(networkErrorPenalty(errors_forecast));
 			else
-				status = parseWeather(httpReq.getString().c_str()); //, _httpReq.getSize()); // текущая погода
-		else status = 2;
-		httpReq.end();
-	} else status = 3;
-	return status;
+				syncWeatherTimer.setNext(networkErrorPenalty(errors_weather));
+		}
+	});
 }
 
 // Примитивный парсер json и XML
@@ -514,21 +509,13 @@ void parseQuote(String txt, bool type=true) {
 	#endif
 }
 
-/*
-Запрос новой цитаты
-0 - ошибка сети
-1 - успех
-2 - адрес не работает
-*/
-uint8_t quoteGet() {
-	#ifdef DEBUG
-	unsigned long start_time = millis();
-	#endif
-	uint8_t result = 0;
-	if (fl_https_notInit) https_Init();
-	bool fl_isSecure = quote.url.indexOf("https://") >= 0;
+// запрос следующей цитаты (асинхронно)
+void quoteGet() {
+	ensureHttpConfigured();
 
-	String req = quote.url; // F("api.forismatic.com/api/1.0/?method=getQuote&format=text&lang=ru");
+	AsyncHttpRequest req;
+	req.url = quote.url;
+
 	String params = quote.params;
 	if( params.length() > 0 ) {
 		switch (qs.lang) {
@@ -543,39 +530,40 @@ uint8_t quoteGet() {
 				break;
 		}
 		if(quote.method == Q_GET) {
-			req += "?";
-			req += params;
+			req.url += "?";
+			req.url += params;
 		}
 	}
 
-	LOG(println, req);
-	if (httpReq.begin(fl_isSecure? WEB_S: WEB_P, req)) {
-		int httpCode;
-		if(quote.method) {
-			httpReq.addHeader("Content-Type", "application/x-www-form-urlencoded");
-			httpCode = httpReq.POST(params);
-		} else
-			httpCode = httpReq.GET();
+	if (quote.method == Q_GET) {
+		req.method = ASYNC_HTTP_GET;
+	} else {
+		req.method = ASYNC_HTTP_POST;
+		req.contentType = "application/x-www-form-urlencoded";
+		req.payload = params;
+	}
 
-		LOG(printf_P, PSTR("http answer code: %i, %s\n"), httpCode, httpReq.errorToString(httpCode).c_str());
-		if( httpCode == HTTP_CODE_OK || httpCode == HTTP_CODE_MOVED_PERMANENTLY ) {
+	LOG(println, req.url);
+	req.callback = [](AsyncHttpResponse& res) {
+		if (res.isSuccess()) {
 			if(quote.type)
-				parseQuote(httpReq.getString(), quote.type == Q_JSON);
+				parseQuote(res.body, quote.type == Q_JSON);
 			else {
 				messages[MESSAGE_QUOTE].text = String(txt_quote[gs.language]);
-				messages[MESSAGE_QUOTE].text += httpReq.getString();
+				messages[MESSAGE_QUOTE].text += res.body;
 			}
 			messages[MESSAGE_QUOTE].count = qs.enabled ? 100: 0;
 			messages[MESSAGE_QUOTE].timer.setInterval(1000U * (qs.period+1));
 			messages[MESSAGE_QUOTE].color = qs.color_mode > 0 ? qs.color_mode: qs.color;
+			errors_quotes = 0;
 			LOG(printf_P, PSTR("Quote: %s\n"), messages[MESSAGE_QUOTE].text.c_str());
-			result = 1;
-		} else
-			result = 2;
-		httpReq.end();
-	}
-	LOG(printf_P, PSTR("request time is: %lu msec\n"), millis()-start_time);
-	return result;
+		} else {
+			LOG(printf_P, PSTR("Quote error: %d (%s)\n"), res.code, res.errorString().c_str());
+			quoteUpdateTimer.setNext(networkErrorPenalty(errors_quotes));
+		}
+	};
+
+	httpClient.send(req);
 }
 
 // Заполнение структуры с параметрами сервера.
@@ -618,9 +606,14 @@ void quotePrepare(bool force) {
 	}
 }
 
-uint8_t quoteUpdate() {
+void quoteUpdate() {
 	quotePrepare(qs.server == 1);
-	return quoteGet();
+	quoteGet();
+}
+
+void http_tick() {
+	ensureHttpConfigured();
+	httpClient.tick();
 }
 
 static const uint16_t JAAM_FLAG_AIR_ALERT = 1 << 0;
@@ -634,13 +627,13 @@ static WiFiClientSecure jaamTlsClient;
 #else
 static BearSSL::WiFiClientSecure jaamTlsClient;
 #endif
-static bool jaamHasState = false;
-static bool jaamRestHasState = false;
-static bool jaamNeedsStateApply = false;
-static bool jaamForceDisplay = false;
-static bool jaamForceTelegram = false;
-static bool jaamForceSound = false;
-static bool jaamNightDisplayActive = false;
+static volatile bool jaamHasState = false;
+static volatile bool jaamRestHasState = false;
+static volatile bool jaamNeedsStateApply = false;
+static volatile bool jaamForceDisplay = false;
+static volatile bool jaamForceTelegram = false;
+static volatile bool jaamForceSound = false;
+static volatile bool jaamNightDisplayActive = false;
 static uint16_t jaamHash = 0;
 static uint16_t jaamRegionFlags = 0;
 static uint16_t jaamParentFlags = 0;
@@ -701,30 +694,14 @@ static int8_t aa_primary_threat(uint16_t flags) {
 }
 
 static String aa_default_threat_text(uint8_t bit) {
-		const bool ua = gs.language == 2;
-		const bool en = gs.language == 0;
-		switch (bit) {
-			case 0: return en ? F("Air alert") : ua ? F("Повітряна тривога") : F("Воздушная тревога");
-			case 1: return en ? F("Artillery threat") : ua ? F("Артилерійська небезпека") : F("Артиллерийская опасность");
-			case 2: return en ? F("Street fighting") : ua ? F("Вуличні бої") : F("Уличные бои");
-			case 3: return en ? F("Chemical threat") : ua ? F("Хімічна небезпека") : F("Химическая опасность");
-			case 4: return en ? F("Nuclear threat") : ua ? F("Ядерна небезпека") : F("Ядерная опасность");
-			case 5: return en ? F("UAV threat") : ua ? F("Загроза БПЛА") : F("Угроза БПЛА");
-			case 6: return en ? F("Missile threat") : ua ? F("Ракетна загроза") : F("Ракетная угроза");
-			case 7: return en ? F("Aerial bomb threat") : ua ? F("Загроза КАБ") : F("Угроза КАБ");
-			case 8: return en ? F("Ballistic threat") : ua ? F("Балістична загроза") : F("Баллистическая угроза");
-			case 9: return en ? F("Explosions") : ua ? F("Вибухи") : F("Взрывы");
-			case 10: return en ? F("Recon drone") : ua ? F("Розвідувальний дрон") : F("Разведывательный дрон");
-			case 11: return en ? F("Yellow alert level") : ua ? F("Жовтий рівень тривоги") : F("Жёлтый уровень тревоги");
-			case 12: return en ? F("Red alert level") : ua ? F("Червоний рівень тривоги") : F("Красный уровень тревоги");
-		}
-		return en ? F("No active threats") : ua ? F("Немає активних загроз") : F("Нет активных угроз");
+		if (bit < 13) return String(FPSTR(txt_aa_threat[bit][gs.language]));
+		return String(FPSTR(txt_aa_no_threats[gs.language]));
 }
 
 static String aa_default_active_text(uint16_t flags) {
 		const int8_t primary = aa_primary_threat(flags);
 		if (primary >= 0) return aa_default_threat_text(primary);
-		return gs.language == 0 ? F("No active threats") : gs.language == 2 ? F("Немає активних загроз") : F("Нет активных угроз");
+		return String(FPSTR(txt_aa_no_threats[gs.language]));
 }
 
 String airAlertThreatsText(uint16_t flags) {
@@ -913,7 +890,7 @@ static void aa_apply_flags(uint16_t flags, bool forceDisplay, bool forceTelegram
 			(newFlags || oldState != aas.state || forceTelegram || dismissAlert)) {
 			String tgMessage;
 			if (active) {
-				tgMessage = "🚨 Повітряна тривога!\n";
+				tgMessage = String(FPSTR(txt_aa_tg_alert[gs.language]));
 				// Якщо forceTelegram - показуємо ВСІ типи, інакше тільки нові
 				String threats = forceTelegram
 					? aa_telegram_threats_text(flags)
@@ -1075,9 +1052,11 @@ static bool aa_jaam_send_frame(uint8_t opcode, const uint8_t* payload, size_t le
 static bool aa_jaam_connect() {
 		#ifdef ESP8266
 		jaamTlsClient.setBufferSizes(1536, 256);
+		jaamTlsClient.setTimeout(5000);
+		#else
+		jaamTlsClient.setTimeout(5);
 		#endif
 		jaamTlsClient.setInsecure();
-		jaamTlsClient.setTimeout(5);
 		jaamTlsClient.stop();
 		if (!jaamTlsClient.connect("ws.jaam.net.ua", 443)) {
 			snprintf(jaamLastError, sizeof(jaamLastError), "TLS connect failed");
@@ -1137,9 +1116,15 @@ static void aa_jaam_poll() {
 			const uint8_t second = jaamTlsClient.read();
 			size_t length = second & 0x7F;
 			if (length == 126) {
-				length = ((size_t)jaamTlsClient.read() << 8) | jaamTlsClient.read();
+				uint8_t extLen[2];
+				if (jaamTlsClient.readBytes(extLen, sizeof(extLen)) != sizeof(extLen)) {
+					jaamTlsClient.stop();
+					return;
+				}
+				length = ((size_t)extLen[0] << 8) | extLen[1];
 			} else if (length == 127) {
-				for (uint8_t i = 0; i < 8; i++) jaamTlsClient.read();
+				uint8_t skip[8];
+				jaamTlsClient.readBytes(skip, sizeof(skip));
 				jaamTlsClient.stop();
 				return;
 			}
@@ -1149,9 +1134,15 @@ static void aa_jaam_poll() {
 			}
 			uint8_t payload[512];
 			uint8_t mask[4] = {0};
-			if (second & 0x80) jaamTlsClient.readBytes(mask, sizeof(mask));
-			const size_t received = jaamTlsClient.readBytes(payload, length);
-			if (received != length) break;
+			if ((second & 0x80) && jaamTlsClient.readBytes(mask, sizeof(mask)) != sizeof(mask)) {
+				jaamTlsClient.stop();
+				return;
+			}
+			const size_t received = length ? jaamTlsClient.readBytes(payload, length) : 0;
+			if (received != length) {
+				jaamTlsClient.stop();
+				return;
+			}
 			for (size_t i = 0; i < length; i++) payload[i] ^= mask[i & 3];
 			const uint8_t opcode = first & 0x0F;
 			if (opcode == 2) {
@@ -1169,7 +1160,11 @@ static void aa_jaam_poll() {
 				jaamHasState = false;
 				jaamReconnectAt = millis() + 30000U;
 			} else if (opcode == 9) {
+				// Ping от сервера подтверждает, что соединение живо в период тишины
+				jaamLastPacketAt = millis();
 				aa_jaam_send_frame(10, payload, length);
+			} else if (opcode == 10) {
+				jaamLastPacketAt = millis();
 			}
 		}
 }
@@ -1270,59 +1265,85 @@ void airAlertWebsocketLoop(bool forceDisplay) {
 
 // REST v2 is used only while the long-lived WebSocket has no initial state.
 // This endpoint provides oblast-wide alerts but cannot provide district flags or levels.
-uint8_t airAlertUpdate(bool forceDisplay) {
-		if (!aas.enable) return 1;
-		if (airAlertWebsocketHasState()) return 1;
+void airAlertUpdate(bool forceDisplay) {
+		if (!aas.enable || airAlertWebsocketHasState() || jaamRestInFlight) return;
 
-		if (fl_https_notInit) https_Init();
-		String req = F("https://jaam.net.ua/alerts_statuses_v2.json");
-		LOG(println, req);
-		if (!httpReq.begin(WEB_S, req)) return 3;
-		httpReq.setTimeout(9000);
-		#if defined(ESP32) || defined(ESP8266)
-		httpReq.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-		#endif
-		httpReq.setUserAgent(F("ClockWS2812B/2.6.1-jaam2"));
-		httpReq.addHeader(F("Accept"), F("application/json"));
-		int httpCode = httpReq.GET();
-		LOG(printf_P, PSTR("http answer code: %i, %s\n"), httpCode, httpReq.errorToString(httpCode).c_str());
-		if (httpCode == HTTP_CODE_TOO_MANY_REQUESTS) {
-			httpReq.end();
-			return 4;
-		}
-		if (httpCode != HTTP_CODE_OK) {
-			httpReq.end();
-			return 2;
-		}
+		ensureHttpConfigured();
+		jaamRestInFlight = true;
 
-		String payload = httpReq.getString();
-		httpReq.end();
-		if (!payload.length()) return 0;
-		JsonDocument doc;
-		DeserializationError error = deserializeJson(doc, payload);
-		if (error) return 0;
-		JsonObject states = doc[F("states")];
-		if (states.isNull() || !aas.region.length()) return 0;
-		bool matched = false;
-		bool active = false;
-		bool districtOnly = false;
-		for (JsonPair kv : states) {
-			if (aa_norm(aas.region) != aa_norm(kv.key().c_str())) continue;
-			active = kv.value()[F("alertnow")] | false;
-			districtOnly = kv.value()[F("district")] | false;
-			matched = true;
-			break;
+		AsyncHttpRequest req;
+		req.method = ASYNC_HTTP_GET;
+		req.url = F("https://jaam.net.ua/alerts_statuses_v2.json");
+		req.customTimeout = 9000;
+		req.addHeader(F("User-Agent"), F("ClockWS2812B/2.6.1-jaam2"));
+		req.addHeader(F("Accept"), F("application/json"));
+		LOG(println, req.url);
+
+		req.callback = [forceDisplay](AsyncHttpResponse& res) {
+			jaamRestInFlight = false;
+			if (!aas.enable || airAlertWebsocketHasState()) {
+				errors_airalert = 0;
+				return;
+			}
+			LOG(printf_P, PSTR("airAlert http code: %i (%s)\n"), res.code, res.errorString().c_str());
+			if (res.code == 429) {
+				errors_airalert++;
+				airAlertTimer.setNext(60000U);
+				return;
+			}
+			if (!res.isSuccess() || !res.body.length()) {
+				errors_airalert++;
+				airAlertTimer.setNext(30000U);
+				return;
+			}
+
+			JsonDocument doc;
+			DeserializationError error = deserializeJson(doc, res.body);
+			if (error) {
+				errors_airalert++;
+				airAlertTimer.setNext(30000U);
+				return;
+			}
+			JsonObject states = doc[F("states")];
+			if (states.isNull() || !aas.region.length()) {
+				errors_airalert++;
+				airAlertTimer.setNext(30000U);
+				return;
+			}
+			bool matched = false;
+			bool active = false;
+			bool districtOnly = false;
+			for (JsonPair kv : states) {
+				if (aa_norm(aas.region) != aa_norm(kv.key().c_str())) continue;
+				active = kv.value()[F("alertnow")] | false;
+				districtOnly = kv.value()[F("district")] | false;
+				matched = true;
+				break;
+			}
+			if (!matched) {
+				errors_airalert++;
+				airAlertTimer.setNext(30000U);
+				return;
+			}
+			// If an oblast alert is partial, REST cannot identify the affected
+			// district. Keep waiting for the precise WebSocket state instead.
+			if (active && districtOnly && (aas.district.length() || aas.city.length())) {
+				jaamRestHasState = false;
+				errors_airalert++;
+				airAlertTimer.setNext(30000U);
+				return;
+			}
+			aa_apply_flags(active ? JAAM_FLAG_AIR_ALERT : 0, forceDisplay, true, true);
+			jaamRestHasState = true;
+			errors_airalert = 0;
+			airAlertAnnounceOnBoot = false;
+		};
+
+		if (!httpClient.send(req)) {
+			jaamRestInFlight = false;
+			errors_airalert++;
+			airAlertTimer.setNext(30000U);
 		}
-		if (!matched) return 0;
-		// If an oblast alert is partial, REST cannot identify the affected
-		// district. Keep waiting for the precise WebSocket state instead.
-		if (active && districtOnly && (aas.district.length() || aas.city.length())) {
-			jaamRestHasState = false;
-			return 3;
-		}
-		aa_apply_flags(active ? JAAM_FLAG_AIR_ALERT : 0, forceDisplay, true, true);
-		jaamRestHasState = true;
-		return 1;
 }
 
 // ===== Функції для управління регіональними тривогами =====
@@ -1406,34 +1427,3 @@ uint16_t airAlertRegionStateGetAllId(uint8_t index) {
 	if (index >= jaamRegionStateCount) return 0;
 	return jaamRegionStates[index].region_id;
 }
-
-// Air Alert Levels translations (Переводы уровней тревоги)
-const char PROGMEM T_alert_no_en[] = "No alert";
-const char PROGMEM T_alert_no_ru[] = "Нет тревоги";
-const char PROGMEM T_alert_no_ua[] = "Немає тривоги";
-const char* PROGMEM txt_alert_no[LANGUAGES] = {T_alert_no_en, T_alert_no_ru, T_alert_no_ua};
-
-const char PROGMEM T_alert_dismiss_en[] = "Alert dismissed";
-const char PROGMEM T_alert_dismiss_ru[] = "Отбой тревоги";
-const char PROGMEM T_alert_dismiss_ua[] = "Відбій тривоги";
-const char* PROGMEM txt_alert_dismiss[LANGUAGES] = {T_alert_dismiss_en, T_alert_dismiss_ru, T_alert_dismiss_ua};
-
-const char PROGMEM T_alert_yellow_en[] = "Yellow alert";
-const char PROGMEM T_alert_yellow_ru[] = "Жёлтая тревога";
-const char PROGMEM T_alert_yellow_ua[] = "Жовта тривога";
-const char* PROGMEM txt_alert_yellow[LANGUAGES] = {T_alert_yellow_en, T_alert_yellow_ru, T_alert_yellow_ua};
-
-const char PROGMEM T_alert_red_en[] = "Red alert";
-const char PROGMEM T_alert_red_ru[] = "Красная тревога";
-const char PROGMEM T_alert_red_ua[] = "Червона тривога";
-const char* PROGMEM txt_alert_red[LANGUAGES] = {T_alert_red_en, T_alert_red_ru, T_alert_red_ua};
-
-const char PROGMEM T_alert_level_en[] = "Alert level:";
-const char PROGMEM T_alert_level_ru[] = "Уровень тревоги:";
-const char PROGMEM T_alert_level_ua[] = "Рівень тривоги:";
-const char* PROGMEM txt_alert_level[LANGUAGES] = {T_alert_level_en, T_alert_level_ru, T_alert_level_ua};
-
-const char PROGMEM T_region_en[] = "Region:";
-const char PROGMEM T_region_ru[] = "Регион:";
-const char PROGMEM T_region_ua[] = "Регіон:";
-const char* PROGMEM txt_region[LANGUAGES] = {T_region_en, T_region_ru, T_region_ua};
