@@ -11,7 +11,6 @@ extern bool wifi_isConnected;
 extern bool wifi_isPortal;
 extern String wifi_message;
 extern bool fl_demo;
-extern time_t last_telegram;
 extern bool ftp_isAllow;
 extern bool fl_5v;
 extern bool fl_allowLEDS;
@@ -29,6 +28,12 @@ extern unsigned long last_time_display;
 extern bool fl_action_move;
 extern bool fl_run_allow;
 
+uint32_t networkErrorPenalty(uint8_t& errorCounter);
+extern uint8_t errors_weather;
+extern uint8_t errors_forecast;
+extern uint8_t errors_quotes;
+extern uint8_t errors_airalert;
+
 // таймеры должны быть доступны в разных местах
 #include <TimerMinim.h>
 extern TimerMinim scrollTimer;          // таймер скроллинга
@@ -37,7 +42,6 @@ extern TimerMinim ntpSyncTimer;         // Таймер синхронизаци
 extern TimerMinim scrollTimer;          // Таймер задержки между обновлениями бегущей строки, определяет скорость движения
 extern TimerMinim clockDate;            // Таймер периодичности вывода даты в виде бегущей строки (длительность примерно 15 секунд)
 extern TimerMinim textTimer[];          // Таймеры бегущих строк
-extern TimerMinim telegramTimer;		// Таймер периодичности опроса новых сообщений
 extern TimerMinim alarmStepTimer;		// Таймер увеличения громкости будильника
 extern TimerMinim timeoutMp3Timer;
 extern TimerMinim showTermTimer;
@@ -352,13 +356,5 @@ extern esp_chip_info_t chip_info;
 	#define RELAY_OFF 1
 	#define RELAY_OP(var) !var
 #endif
-
-// Air Alert Levels translations (extern declarations)
-#define LANGUAGES 3
-extern const char* PROGMEM txt_alert_no[LANGUAGES];
-extern const char* PROGMEM txt_alert_yellow[LANGUAGES];
-extern const char* PROGMEM txt_alert_red[LANGUAGES];
-extern const char* PROGMEM txt_alert_level[LANGUAGES];
-extern const char* PROGMEM txt_region[LANGUAGES];
 
 #endif

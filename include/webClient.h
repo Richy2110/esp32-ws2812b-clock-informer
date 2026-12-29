@@ -25,7 +25,7 @@ struct forecastData {
 	uint16_t wind_direction;
 };
 
-uint8_t weatherUpdate(uint8_t wType=0);
+void weatherUpdate(uint8_t wType=0);
 const char* generate_weather_string(char* a);
 const char* generate_forecast_string(char* a);
 int16_t weatherGetElevation();
@@ -35,9 +35,10 @@ uint32_t weather_icon_code(uint8_t code);
 int add_temperature(char *buf, float t, bool units=true, bool dec=true);
 int add_pressure(char *buf, float p);
 int add_speed(char *buf, float v, bool units=true);
-uint8_t quoteUpdate();
+void quoteUpdate();
 void quotePrepare(bool force=false);
-uint8_t airAlertUpdate(bool forceDisplay=false);
+void http_tick();
+void airAlertUpdate(bool forceDisplay=false);
 void airAlertWebsocketLoop(bool forceDisplay=false);
 bool airAlertWebsocketHasState();
 bool airAlertHasState();
@@ -67,10 +68,6 @@ uint16_t airAlertRegionStateGetAllId(uint8_t index);
 
 extern const char* EMPTY PROGMEM;
 extern const char* SPACE PROGMEM;
-extern const char* PROGMEM txt_alert_no[LANGUAGES];
-extern const char* PROGMEM txt_alert_dismiss[LANGUAGES];
-extern const char* PROGMEM txt_alert_yellow[LANGUAGES];
-extern const char* PROGMEM txt_alert_red[LANGUAGES];
 
 #define Q_TEXT 0
 #define Q_JSON 1
@@ -86,5 +83,6 @@ extern const char* PROGMEM txt_alert_red[LANGUAGES];
 
 extern weatherData wd;
 extern forecastData fd[FORECAST_DAYS];
+extern bool airAlertAnnounceOnBoot;
 
 #endif

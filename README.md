@@ -298,15 +298,13 @@ src/        вихідний код прошивки
 
 ## Документація
 
-Додаткові матеріали:
+Додаткові матеріали зберігаються у теці `doc/`:
 
-- [GETTING_STARTED.txt](GETTING_STARTED.txt)
-- [QUICK_START.txt](QUICK_START.txt)
-- [FIRMWARE_UPLOAD_GUIDE.txt](FIRMWARE_UPLOAD_GUIDE.txt)
-- [DFPLAYER_SETUP.md](DFPLAYER_SETUP.md) — налаштування MP3 файлів на DFPlayer (мелодії, звуки, нумерація)
-- [JAAM_REGIONS_INTEGRATION.md](JAAM_REGIONS_INTEGRATION.md)
-- [JAAM_DEPLOYMENT_GUIDE.md](JAAM_DEPLOYMENT_GUIDE.md)
-- [ALERT_TYPES_README.md](ALERT_TYPES_README.md)
+- [doc/DFPLAYER_SETUP.md](doc/DFPLAYER_SETUP.md) — налаштування MP3 файлів на DFPlayer (мелодії, звуки, нумерація)
+- [doc/JAAM_API_INTEGRATION.md](doc/JAAM_API_INTEGRATION.md) — опис інтеграції JAAM API
+- [doc/JAAM_REGIONS_USAGE.md](doc/JAAM_REGIONS_USAGE.md) — приклади використання `/airalert_regions`
+- [doc/ALERT_TYPES_HOW_IT_WORKS.md](doc/ALERT_TYPES_HOW_IT_WORKS.md) — як працюють типи загроз JAAM (`0xA1`/`0xA2`)
+- [doc/binary_bits.txt](doc/binary_bits.txt) — опис бітових масок налаштувань будильників і рядків
 
 ## Атрибуція та ліцензія
 

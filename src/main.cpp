@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file main.cpp
  * @author Serhii Lebedenko (slebedenko@gmail.com)
  * @brief Clock
@@ -15,7 +15,7 @@
 
 #include <Arduino.h>
 #include "defines.h"
-#include <GyverButton.h>
+#include <Buttons.h>
 #include <LittleFS.h>
 #if USE_I2C == 1
 	#include <Wire.h>
@@ -40,12 +40,12 @@
 #include "main_translation.h"
 
 #if SENSOR_BUTTON == 1
-	GButton btn(PIN_BUTTON, LOW_PULL, NORM_OPEN); // комбинация для сенсорной кнопки
+	Button btn(PIN_BUTTON, INPUT, HIGH); // комбинация для сенсорной кнопки
 #else
-	GButton btn(PIN_BUTTON); // комбинация для обычной кнопки
+	Button btn(PIN_BUTTON); // комбинация для обычной кнопки
 #endif
 
-TimerMinim autoBrightnessTimer(500);	// Таймер отслеживания показаний датчика света при включенном авторегулировании яркости матрицы
+TimerMinim autoBrightnessTimer(125);	// Таймер отслеживания показаний датчика света при включенном авторегулировании яркости матрицы
 TimerMinim clockTimer(512);				// Таймер, чтобы разделитель часов и минут мигал примерно каждую секунду
 TimerMinim scrollTimer(60 - gs.scroll_period);	// Таймер обновления бегущей строки
 TimerMinim ntpSyncTimer(3600000U * gs.sync_time_period);  // Таймер синхронизации времени с NTP-сервером 3600000U
@@ -54,7 +54,6 @@ TimerMinim textTimer[MAX_RUNNING];		// таймеры бегущих строк
 TimerMinim alarmTimer(1000);			// для будильника, срабатывает каждую секунду
 TimerMinim alarmStepTimer(5000);		// шаг увеличения громкости будильника
 TimerMinim demoTimer(33);				// таймер для теста/демонстрации экрана
-TimerMinim telegramTimer(1000U * ts.tb_rate);	// период опроса команд из Телеграм
 TimerMinim timeoutMp3Timer(3600000U * gs.timeout_mp3); // таймер принудительного сброса mp3
 TimerMinim syncWeatherTimer(60000U * ws.sync_weather_period); // таймер обновления информации о погоде из интернета
 TimerMinim quoteUpdateTimer(900000U * (qs.update+1));	// периодичность обновления цитат
@@ -62,19 +61,8 @@ TimerMinim showTermTimer(1000U * ws.term_period);	// таймер для пок�
 TimerMinim forecasterTimer(1800000U);	// время обновления данных для предсказателя погоды, всегда 30 минут
 TimerMinim syncForecastTimer(3600000U * ws.sync_forecast_period); // периодичность обновления погоды на три дня
 TimerMinim airAlertTimer(30000U); // минимальная разрешенная частота REST API JAAM
-const uint32_t AIR_ALERT_RETRY_INTERVAL = 30000U;
-const uint32_t AIR_ALERT_RATE_LIMIT_INTERVAL = 60000U;
 bool airAlertAnnounceOnBoot = true;
-unsigned long buttonHoldStart = 0;
-bool buttonHoldHandled = false;
-uint8_t manualClickCount = 0;				// Ручной счётчик кликов
-unsigned long lastClickTime = 0;			// Время последнего клика/отпускания
-bool prevButtonPressed = false;				// Предыдущее состояние кнопки (для обнаружения переходов)
-bool clickSequenceHandled = false;			// Флаг что результат уже показан для текущей последовательности
-bool wifiResetAwaitingConfirm = false;		// Флаг ожидания подтверждения сброса WiFi
-unsigned long wifiResetRequestTime = 0;		// Время первого запроса на сброс WiFi
-uint8_t wifiResetConfirmClicks = 0;			// Счётчик кликов подтверждения для сброса WiFи
-unsigned long wifiResetLastClickTime = 0;	// Время последнего клика подтверждения
+unsigned long wifiResetRequestTime = 0;		// 0 — сброс WiFi не запрошен, иначе millis() момента запроса
 TimerMinim timerCheckMp3Play(200);			// проверка, точного состояния dfplayer
 
 // файловая система подключена
@@ -398,7 +386,7 @@ uint32_t networkErrorPenalty(uint8_t& errorCounter) {
 	} else {
 		errorCounter = 0;
 	}
-	LOG(printf_P,PSTR("Retry: %u, penalty: %u\n"), errors_quotes, penalty);
+	LOG(printf_P,PSTR("Retry: %u, penalty: %lu\n"), errorCounter, (unsigned long)penalty);
 	return penalty * 1000UL;
 }
 
@@ -406,6 +394,8 @@ uint32_t networkErrorPenalty(uint8_t& errorCounter) {
 void network_pool() {
 	static bool telegramNetworkConnected = false;
 	wifi_process();
+	tb_tick();
+	http_tick();
 	if( wifi_isConnected ) {
 		if (!telegramNetworkConnected) tb_network_reconnected();
 		telegramNetworkConnected = true;
@@ -418,9 +408,6 @@ void network_pool() {
 		// запуск сервисов, которые должны запуститься после запуска сети. (сеть должна подниматься в фоне)
 		ftp_process();
 		web_process();
-		tb_send_delayed();
-		// Сбой исходящего уведомления не должен блокировать приём команд.
-		if (telegramTimer.isReady()) tb_tick();
 		// если файловая система пустая, то включить FTP, чтобы можно было просто скопировать файлы.
 		if ( ! fs_isStarted && ! ftp_isAllow && screenIsFree ) {
 			ftp_isAllow = true;
@@ -430,18 +417,15 @@ void network_pool() {
 		if (fl_run_allow) {
 			// обновление цитат с сервера
 			if (qs.enabled && quoteUpdateTimer.isReady()) {
-				if (quoteUpdate() != 1) quoteUpdateTimer.setNext(networkErrorPenalty(errors_quotes)); // повторить запрос через penalty
-				else errors_quotes = 0;
+				quoteUpdate();
 			}
 			// обновление погоды с сервера
 			if(ws.weather && syncWeatherTimer.isReady()) {
-				if (weatherUpdate() != 1) syncWeatherTimer.setNext(networkErrorPenalty(errors_weather));
-				else errors_weather = 0;
+				weatherUpdate();
 			}
 			// обновление прогноза погоды
 			if(ws.forecast && syncForecastTimer.isReady()) {
-				if (weatherUpdate(FORECAST) != 1) syncForecastTimer.setNext(networkErrorPenalty(errors_forecast));
-				else errors_forecast = 0;
+				weatherUpdate(FORECAST);
 			}
 			// при сбоях сети будет выводится старая информация
 		}
@@ -454,14 +438,7 @@ void network_pool() {
 			if (airAlertAnnounceOnBoot && !screenIsFree) {
 				airAlertTimer.setNext(500);
 			} else {
-				uint8_t airAlertResult = airAlertUpdate(airAlertAnnounceOnBoot);
-				if (airAlertResult == 1) {
-					errors_airalert = 0;
-					airAlertAnnounceOnBoot = false;
-				} else {
-				errors_airalert++;
-					airAlertTimer.setNext(airAlertResult == 4 ? AIR_ALERT_RATE_LIMIT_INTERVAL : AIR_ALERT_RETRY_INTERVAL);
-				}
+				airAlertUpdate(airAlertAnnounceOnBoot);
 			}
 		}
 		// если был отправлен запрос на NTP сервер, то подождать и выполнить операции, как будто он выполнился
@@ -488,24 +465,39 @@ void alarmsStop() {
 }
 
 static int16_t readPhotoSensor() {
-	uint16_t samples[5];
-	for (uint8_t i = 0; i < 5; i++) {
-		samples[i] = analogRead(PIN_PHOTO_SENSOR);
-		delayMicroseconds(150);
-	}
-	for (uint8_t i = 1; i < 5; i++) {
-		uint16_t value = samples[i];
-		int8_t j = i - 1;
-		while (j >= 0 && samples[j] > value) {
-			samples[j + 1] = samples[j];
-			j--;
-		}
-		samples[j + 1] = value;
+	static uint16_t ring[5];
+	static uint8_t ringIdx = 0;
+	static bool ringInit = false;
+
+	uint32_t acc = 0;
+	for (uint8_t i = 0; i < 4; i++) acc += analogRead(PIN_PHOTO_SENSOR);
+	const uint16_t raw = (uint16_t)((acc + 2) >> 2);
+
+	if (!ringInit) {
+		for (uint8_t i = 0; i < 5; i++) ring[i] = raw;
+		ringInit = true;
+		filtered_brightness = raw;
+		return filtered_brightness;
 	}
 
-	const int16_t sample = samples[2];
-	if (filtered_brightness < 0) filtered_brightness = sample;
-	filtered_brightness += ((int32_t)sample - filtered_brightness + 4) / 8;
+	ring[ringIdx] = raw;
+	ringIdx = (ringIdx + 1) % 5;
+
+	uint16_t sorted[5];
+	for (uint8_t i = 0; i < 5; i++) sorted[i] = ring[i];
+	for (uint8_t i = 1; i < 5; i++) {
+		uint16_t value = sorted[i];
+		int8_t j = i - 1;
+		while (j >= 0 && sorted[j] > value) {
+			sorted[j + 1] = sorted[j];
+			j--;
+		}
+		sorted[j + 1] = value;
+	}
+
+	const int16_t median = (int16_t)sorted[2];
+	const int32_t diff = (int32_t)median - filtered_brightness;
+	filtered_brightness += (diff >= 0 ? (diff + 2) : (diff - 2)) / 4;
 	return filtered_brightness;
 }
 
@@ -652,141 +644,58 @@ void loop() {
 	if( mp3_isInit ) mp3_check();
 	btn.tick();
 
-	// Получить текущее состояние кнопки
-	bool currentButtonPressed = btn.isPress() || btn.isHold();
-	bool buttonPressedEdge = currentButtonPressed && !prevButtonPressed;
-	
-	// Сброс флага долгого нажатия когда кнопка отпущена
-	if (!currentButtonPressed && buttonHoldHandled) {
-		buttonHoldHandled = false;
+	// Долгое нажатие — справка по кнопке и отмена ожидания сброса WiFi
+	if (btn.isHolded()) {
+		wifiResetRequestTime = 0;
+		initRString(txt_btn_menu[gs.language], CRGB::Cyan);
 	}
-	
-	// Обнаружение МОМЕНТА нажатия (переход: отпущено → нажато)
-	if (buttonPressedEdge && !wifiResetAwaitingConfirm) {
-		// Кнопка только что нажата
-		if (!buttonHoldHandled) {
-			// Проверяем, начинаем ли новую последовательность (если прошло > 1500мс с последнего клика)
-			if (lastClickTime == 0 || (millis() - lastClickTime > 1500)) {
-				manualClickCount = 1;  // Новая последовательность
-			} else {
-				manualClickCount++;  // Продолжение последовательности
-			}
-			lastClickTime = millis();
-		}
-	}
-	prevButtonPressed = currentButtonPressed;
 
-	// Долгое нажатие (2.7 сек+)
-	if (btn.isHold()) {
-		if (!buttonHoldHandled) {
-			buttonHoldHandled = true;
-			manualClickCount = 0;  // Отменить счётчик
-			lastClickTime = 0;
-			// Отменить подтверждение сброса WiFи если оно ждёт
-			if (wifiResetAwaitingConfirm) {
-				wifiResetAwaitingConfirm = false;
-				wifiResetConfirmClicks = 0;
-				wifiResetRequestTime = 0;
-				wifiResetLastClickTime = 0;
+	// Завершённая серия кликов
+	if (btn.hasClicks()) {
+		const uint8_t clicks = btn.getClicks();
+		if (wifiResetRequestTime) {
+			// Подтверждение сброса WiFi двойным кликом, остальное — отмена
+			wifiResetRequestTime = 0;
+			if (clicks == 2) {
+				wifi_resetSettings();
+				wifi_startConfig(true);
+				initRString(txt_wifi_reset_done[gs.language], CRGB::OrangeRed);
+			} else {
+				initRString(txt_wifi_reset_cancelled[gs.language], CRGB::Red);
 			}
-			const char *menuMsg = gs.language == 0 ? PSTR("1-Alert, alarm off 2-IP 3-WiFi") : gs.language == 1 ? PSTR("1-Статус тревоги, отключение будильника 2-IP-адрес часов 3-Сброс пароля WiFi") : PSTR("1-Статус тривоги, відключення будильника 2-IP-адреса годинника 3-Зкидання паролю WiFі");
-			initRString(menuMsg, CRGB::Cyan);
-		}
-	}
-	
-	// Обработка кликов: показываем результат когда прошло молчание >= 600мс
-	if (!buttonHoldHandled && manualClickCount > 0 && lastClickTime > 0 && !currentButtonPressed && !clickSequenceHandled) {
-		if ((millis() - lastClickTime >= 600)) {
-			// Показываем результат ОДИН РАЗ для этой последовательности
-			clickSequenceHandled = true;  // Флаг що результат вже показаний
-			
-			if (manualClickCount == 1) {
-				// Одне натискання - Статус тривоги / Вимкнути будильник
-				if (wifiResetAwaitingConfirm) { wifiResetAwaitingConfirm = false; wifiResetConfirmClicks = 0; wifiResetRequestTime = 0; wifiResetLastClickTime = 0; }
-				
-				// Если будильник работает - выключить и показать сообщение
-				if(alarmStartTime) {
-					alarmsStop();
-					const char *msg = gs.language == 0 ? PSTR("Alarm stopped") : gs.language == 1 ? PSTR("Будильник отключен") : PSTR("Будильник вимкнено");
-					initRString(msg, CRGB::Green);
-				} else {
-					// Если будильник не работает - показать статус тревоги
-					if(aas.enable) { 
-						const char *msg = aas.state ? PSTR("Alert") : PSTR("No alert");
-						if (gs.language == 1) msg = aas.state ? PSTR("Тревога") : PSTR("Нет тревоги");
-						else if (gs.language == 2) msg = aas.state ? PSTR("Тривога") : PSTR("Немає тривоги");
+			fl_password_reset_req = false;
+		} else {
+			switch (clicks) {
+				case 1: // 1 клик — выключить будильник или показать статус тревоги
+					if (alarmStartTime) {
+						alarmsStop();
+						initRString(txt_alarm_stopped[gs.language], CRGB::Green);
+					} else if (aas.enable) {
 						uint32_t alertColor = aas.state
 							? (aas.alert_level == 2 ? aas.color_red : aas.color_yellow)
 							: (aas.color_mode_off > 0 ? aas.color_mode_off : aas.color_off);
-						initRString(msg, alertColor); 
-					} else { 
-						const char *msg = gs.language == 0 ? PSTR("Alerts off") : gs.language == 1 ? PSTR("Тревога отключена") : PSTR("Тривога вимкнена");
-						initRString(msg, CRGB::White); 
+						initRString(aas.state ? txt_alert_on[gs.language] : txt_alert_off[gs.language], alertColor);
+					} else {
+						initRString(txt_alert_disabled[gs.language], CRGB::White);
 					}
-				}
-				fl_password_reset_req = false;
-			} else if (manualClickCount == 2) {
-				// Два натискання - Показати поточну IP адресу
-				if (wifiResetAwaitingConfirm) { wifiResetAwaitingConfirm = false; wifiResetConfirmClicks = 0; wifiResetRequestTime = 0; wifiResetLastClickTime = 0; }
-				initRString("IP: "+wifi_currentIP());
-				fl_password_reset_req = false;
-			} else if (manualClickCount >= 3) {
-				// Три натискання - Скидання WiFi з підтвердженням
-				// Первый раз три раза нажали - показываем запрос подтверждения
-				if (!wifiResetAwaitingConfirm) {
-					wifiResetAwaitingConfirm = true;
-					wifiResetConfirmClicks = 0;  // Обнуляем счётчик подтверждения
-					wifiResetRequestTime = millis();
-					const char *msg = gs.language == 0 ? PSTR("WiFi Reset? Press 2x") : gs.language == 1 ? PSTR("Сбросить настройки WiFи? Нажмите 2 раза!") : PSTR("Скидання налаштувань WiFi? Натисніть 2 рази!");
-					initRString(msg, CRGB::Yellow);
-					manualClickCount = 0;  // Сбросим счётчик для новой последовательности подтверждения
-					clickSequenceHandled = true;  // Пометим как обработано
-				}
-				// Не исполняем сброс здесь! Ждём 2 дополнительных кликов с подтверждением
+					fl_password_reset_req = false;
+					break;
+				case 2: // 2 клика — показать текущий IP-адрес
+					initRString("IP: " + wifi_currentIP());
+					fl_password_reset_req = false;
+					break;
+				case 3: // 3 клика — запрос подтверждения сброса WiFi
+					wifiResetRequestTime = millis() ? millis() : 1;
+					initRString(txt_wifi_reset_prompt[gs.language], CRGB::Yellow);
+					break;
 			}
 		}
 	}
-	
-	// Если ждём подтверждения сброса WiFi - считаем клики подтверждения
-	if (wifiResetAwaitingConfirm && buttonPressedEdge) {
-		// Обнаружен новый клик во время ожидания подтверждения
-		wifiResetConfirmClicks++;
-		wifiResetLastClickTime = millis();  // Обновим время последнего клика подтверждения
-		
-		if (wifiResetConfirmClicks == 1) {
-			// Первый клик подтверждения
-			const char *msg = gs.language == 0 ? PSTR("Press once more") : gs.language == 1 ? PSTR("Нажмите еще раз!") : PSTR("Натисніть ще раз!");
-			initRString(msg, CRGB::Orange);
-		} else if (wifiResetConfirmClicks >= 2) {
-			// Два клика получены - исполняем сброс
-			wifiResetAwaitingConfirm = false;
-			wifiResetConfirmClicks = 0;
-			wifiResetRequestTime = 0;
-			wifiResetLastClickTime = 0;
-			clickSequenceHandled = true;
-			wifi_resetSettings();
-			wifi_startConfig(true);
-			const char *msg = gs.language == 0 ? PSTR("WiFi Reset") : gs.language == 1 ? PSTR("Сброс WiFи") : PSTR("Скидання WiFі");
-			initRString(msg, CRGB::OrangeRed);
-			fl_password_reset_req = false;
-		}
-	}
-	
-	// Сброс счётчика после 2200мс молчания
-	if (manualClickCount > 0 && lastClickTime > 0 && !currentButtonPressed && (millis() - lastClickTime > 2200)) {
-		manualClickCount = 0;
-		lastClickTime = 0;
-		clickSequenceHandled = false;  // Сбросить флаг для следующей последовательности
-	}
-	
-	// Timeout check для WiFи reset - если 20 сек прошли без двух кликов подтверждения
-	if (wifiResetAwaitingConfirm && (millis() - wifiResetRequestTime > 20000)) {
-		wifiResetAwaitingConfirm = false;
-		wifiResetConfirmClicks = 0;
+
+	// Таймаут ожидания подтверждения сброса WiFi (20 сек)
+	if (wifiResetRequestTime && (millis() - wifiResetRequestTime > 20000UL)) {
 		wifiResetRequestTime = 0;
-		wifiResetLastClickTime = 0;
-		const char *msg = gs.language == 0 ? PSTR("Cancelled") : gs.language == 1 ? PSTR("Отменено") : PSTR("Скасовано");
-		initRString(msg, CRGB::Red);
+		initRString(txt_wifi_reset_cancelled[gs.language], CRGB::Red);
 	}
 
 	// проверка наличия напряжения 5 Вольт
@@ -849,7 +758,7 @@ void loop() {
 		if(alarmStartTime) alarmsStop();
 		// отправка уведомления
 		if(sec_enable && ts.use_move) {
-			tb_send_msg(F("Возможно движение"));
+			tb_send_msg(txt_sec_move[gs.language]);
 			save_log_file(SEC_TEXT_MOVE);
 		}
 	}
@@ -866,17 +775,27 @@ void loop() {
 
 	if(autoBrightnessTimer.isReady() && fl_5v) {
 		int16_t cur_brightness = readPhotoSensor();
-		int16_t min_brightness = cur_brightness > old_brightness ? old_brightness: cur_brightness; 
-		// загрубление датчика освещённости. Чем ярче, тем больше разброс показаний
-		if(abs(cur_brightness-old_brightness)>(min_brightness>0?(min_brightness>>4)+1:0) || fl_bright_boost != old_bright_boost) {
-			// "охранная" функция, если освещённость изменилась резко, то отослать сообщение
-			// фоторезистор имеет большую инертность, может приходить два сообщения
-			if(sec_enable && ts.use_brightness && abs(cur_brightness-old_brightness)>(min_brightness>0?(min_brightness>>3)+2:2)) {
+		// "охранная" функция: сравнение сглаженной освещённости с интервалом 2 секунды
+		static int16_t sec_old_brightness = -1;
+		static unsigned long sec_brightness_time = 0;
+		if (sec_old_brightness < 0) {
+			sec_old_brightness = cur_brightness;
+			sec_brightness_time = millis();
+		} else if (millis() - sec_brightness_time >= 2000UL) {
+			int16_t sec_min = cur_brightness > sec_old_brightness ? sec_old_brightness : cur_brightness;
+			if (sec_enable && ts.use_brightness &&
+				abs(cur_brightness - sec_old_brightness) > (sec_min > 0 ? (sec_min >> 3) + 2 : 2)) {
 				char buf[80];
-				sprintf_P(buf,PSTR("Изменилось освещение: %i -> %i"), old_brightness, cur_brightness);
+				sprintf_P(buf, txt_sec_brightness[gs.language], sec_old_brightness, cur_brightness);
 				tb_send_msg(buf);
 				save_log_file(SEC_TEXT_BRIGHTNESS);
 			}
+			sec_old_brightness = cur_brightness;
+			sec_brightness_time = millis();
+		}
+		int16_t min_brightness = cur_brightness > old_brightness ? old_brightness: cur_brightness; 
+		// загрубление датчика освещённости. Чем ярче, тем больше разброс показаний
+		if(abs(cur_brightness-old_brightness)>(min_brightness>0?(min_brightness>>4)+1:0) || fl_bright_boost != old_bright_boost) {
 			// усиление показаний датчика
 			uint16_t val = gs.bright_boost!=100 ? cur_brightness*gs.bright_boost/100: cur_brightness;
 			// дополнительная яркость по времени

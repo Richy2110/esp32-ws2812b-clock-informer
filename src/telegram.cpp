@@ -5,13 +5,7 @@
 */
 
 #include <Arduino.h>
-#include <TelegramESP.h>
-#include <WiFiClient.h>
-#ifdef ESP32
-#include <HTTPClient.h>
-#else // ESP8266
-#include <ESP8266HTTPClient.h>
-#endif
+#include <AsyncTelegramAPI.h>
 #include "defines.h"
 #include "telegram.h"
 #include "telegram_translation.h"
@@ -22,17 +16,16 @@
 #include "ntp.h"
 #include "barometer.h"
 #include "dfplayer.h"
+#include "asyncHTTP_global.h"
 #include <StringConverters.h>
 
-TelegramESP bot;
+AsyncTelegramAPI bot;
 
 String telegramCallback(TResult& msg);
-static String telegramHandle(TResult& msg);
 bool fl_secretWanted = false;
-time_t last_telegram = 0;
 int8_t pinned = -1;
 static uint8_t pollFailures = 0;
-static const uint32_t TELEGRAM_POLL_RETRY_BASE = 15000UL;
+static const uint32_t TELEGRAM_POLL_RETRY_BASE_SEC = 15UL;
 
 int64_t parse_chat_id(const String& value) {
 	char* end = nullptr;
@@ -55,228 +48,109 @@ bool is_chat_in_list(const String& chats, int64_t chatId) {
 	return false;
 }
 
-// Установка токена и списка подписанных чатов
+// Установка токена и режимов опроса
 void setup_telegram() {
-	// bot.setChatID(bot.extractFirstNumber(ts.tb_chats)); // не нужно, так как передаётся при каждой отправке
-	bot.client.stop();
 	bot.setBotToken(ts.tb_token);
+	if (ts.tb_rate == 0) {
+		bot.setInterval(0);
+	} else {
+		bot.setInteractiveWindow(ts.tb_accelerate, ts.tb_accelerated, ts.tb_rate);
+		bot.triggerInteractive();
+	}
 	pollFailures = 0;
+	bot.setNext(0);
 }
 
 // Инициализация бота
 void init_telegram() {
 	setup_telegram();
 	bot.attachCallback(telegramCallback);
+	bot.start();
 }
 
 void tb_network_reconnected() {
-	bot.client.stop();
 	pollFailures = 0;
-	last_telegram = 0;
-	telegramTimer.setNext(100);
+	bot.setNext(0);
 }
 
-// Опрос телеграмм в ожидании команд для обработки
+// Опрос телеграмм и обработка очереди отправки
 void tb_tick() {
-	if (ts.tb_rate == 0) return;
-
-	// проверка времени ускорения работы telegram
-	if(last_telegram)
-		if(getTimeU() - last_telegram > ts.tb_accelerate) {
-			telegramTimer.setInterval(ts.tb_rate * 1000UL);
-			last_telegram = 0;
-		}
-	// собственно сам запрос новых сообщений телеграм
-	const int result = bot.checkMessage(true);
+	const int result = bot.checkMessage();
 	if (result >= 0) {
-		pollFailures = 0;
+		if (bot.getLastError() == TG_OK) pollFailures = 0;
 		return;
 	}
 
-	bot.client.stop();
+	// Не ставим бан на отсутствие Wi-Fi или невалидный/пустой токен
+	if (result == TG_ERR_NO_WIFI || result == TG_ERR_NO_TOKEN) {
+		return;
+	}
+
 	if (pollFailures < 8) pollFailures++;
 	const uint32_t multiplier = 1UL << (pollFailures - 1);
-	const uint32_t retryDelayCandidate = TELEGRAM_POLL_RETRY_BASE * multiplier;
-	const uint32_t retryDelayLimit = static_cast<uint32_t>(ts.tb_ban) * 1000UL;
+	const uint32_t retryDelayCandidate = TELEGRAM_POLL_RETRY_BASE_SEC * multiplier;
+	const uint32_t retryDelayLimit = ts.tb_ban > 0 ? (uint32_t)ts.tb_ban : TELEGRAM_BAN;
 	const uint32_t retryDelay =
 		retryDelayCandidate < retryDelayLimit ? retryDelayCandidate : retryDelayLimit;
-	telegramTimer.setNext(retryDelay);
-	LOG(printf_P, PSTR("Telegram polling error %d, retry in %lu ms\n"), result, retryDelay);
+	bot.setNext(retryDelay);
+	LOG(printf_P, PSTR("Telegram error %d (%s), retry in %lu s\n"),
+		result, String(bot.getErrorText(result)).c_str(), (unsigned long)retryDelay);
 }
 
-bool tb_real_send_message(int64_t chatId, const char* text) {
-	bool hasRecipient = false;
-	bool r = true;
-	if (chatId) {
-		return bot.sendMessage(chatId, text);
+// Отправка оповещений (постановка в асинхронную очередь AsyncTelegramAPI)
+void tb_send_msg(const char* text) {
+	if (text == nullptr || !*text) return;
+
+	// Срочное уведомление не должно ждать окончания паузы после ошибки опроса
+	if (bot.isPaused()) {
+		pollFailures = 0;
+		bot.setNext(0);
 	}
-	// Send alert and all-clear notifications to group chat
-	int64_t groupChatId = parse_chat_id(ts.tb_group_chat);
+
+	bool hasRecipient = false;
+	bool ok = true;
+
+	// Отправка уведомлений в групповой чат (если задан)
+	const int64_t groupChatId = parse_chat_id(ts.tb_group_chat);
 	if (groupChatId) {
 		hasRecipient = true;
-		r = bot.sendMessage(groupChatId, text);
+		ok = bot.sendMessage(groupChatId, text);
 	}
-	// Also send to private chats if configured
+
+	// Отправка в личные чаты (без дублирования, если groupChatId указан и там)
 	if (ts.tb_chats.length() > 0) {
-		hasRecipient = true;
-		r = bot.sendMessageToAll(ts.tb_chats, text) && r;
+		if (groupChatId && is_chat_in_list(ts.tb_chats, groupChatId)) {
+			int pos = 0;
+			while (pos < (int)ts.tb_chats.length()) {
+				int separator = ts.tb_chats.indexOf(',', pos);
+				String item = ts.tb_chats.substring(pos, separator < 0 ? ts.tb_chats.length() : separator);
+				int64_t id = parse_chat_id(item);
+				if (id && id != groupChatId) {
+					hasRecipient = true;
+					ok = bot.sendMessage(id, text) && ok;
+				}
+				if (separator < 0) break;
+				pos = separator + 1;
+			}
+		} else {
+			hasRecipient = true;
+			ok = bot.sendMessageToAll(ts.tb_chats, text) && ok;
+		}
 	}
-	const bool sent = hasRecipient && r;
-	LOG(printf_P, PSTR("Send to telegram: %d\n"), sent);
-	return sent;
+
+	LOG(printf_P, PSTR("Send to telegram: %d\n"), hasRecipient && ok);
 }
 
-#ifdef ESP32
-// Для ESP32 отправка сообщений через очередь. Потому, что на этой платформе есть несколько потоков и надо все сообщения свести в один поток
-
-// заведомо недостижимое число. В реальной жизни врядли будет занято больше одной ячейки
-#define QUEUE_SIZE 20
-static const uint32_t TELEGRAM_RETRY_DELAY = 5000UL;
-static const uint32_t TELEGRAM_RETRY_DELAY_MAX = 60000UL;
-struct TelegramQueuedMessage {
-	int64_t chatId;
-	char* text;
-};
-QueueHandle_t strQueue = xQueueCreate(QUEUE_SIZE, sizeof(TelegramQueuedMessage*));
-static TelegramQueuedMessage* received = nullptr;
-static uint8_t receivedFailures = 0;
-static uint32_t retryAt = 0;
-
-static void tb_queue_message(int64_t chatId, const char* text) {
-	if (text == nullptr) return;
-
-    size_t len = strlen(text) + 1;
-    TelegramQueuedMessage* message = (TelegramQueuedMessage*)malloc(sizeof(TelegramQueuedMessage));
-    if (message == nullptr) return;
-    message->chatId = chatId;
-    message->text = (char*)malloc(len);
-    if (message->text == nullptr) {
-		free(message);
-		return;
-	}
-    strcpy(message->text, text);
-
-    if (xQueueSend(strQueue, &message, 0) != pdPASS) {
-        free(message->text);
-        free(message);
-		return;
-    }
-}
-
-void tb_send_msg(const char* text) {
-	tb_queue_message(0, text);
-}
-
-bool tb_has_pending() {
-    return received != nullptr || uxQueueMessagesWaiting(strQueue) > 0;
-}
-
-// Отправка сообщений из очереди во все подписанные чаты телеграмм
-void tb_send_delayed() {
-	if (received == nullptr && xQueueReceive(strQueue, &received, 0) == pdPASS) {
-    	receivedFailures = 0;
-		retryAt = 0;
-	}
-	if (received == nullptr || (retryAt && millis() < retryAt)) return;
-
-	if (tb_real_send_message(received->chatId, received->text)) {
-		free(received->text);
-		free(received);
-		received = nullptr;
-    	receivedFailures = 0;
-		retryAt = 0;
-		return;
-	}
-    receivedFailures++;
-    const uint32_t delayMultiplier = receivedFailures < 4 ? (1UL << (receivedFailures - 1)) : 8UL;
-    const uint32_t retryDelay = min(
-    	TELEGRAM_RETRY_DELAY * delayMultiplier,
-    	TELEGRAM_RETRY_DELAY_MAX);
-    retryAt = millis() + retryDelay;
-    LOG(printf_P, PSTR("Telegram retry %u in %lu ms (message retained)\n"),
-    	(unsigned int)receivedFailures + 1, retryDelay);
-}
-
-#else
-#define QUEUE_SIZE 8
-static const uint32_t TELEGRAM_RETRY_DELAY = 5000UL;
-static const uint32_t TELEGRAM_RETRY_DELAY_MAX = 60000UL;
-struct TelegramQueuedMessage {
-	int64_t chatId;
-	String text;
-};
-static TelegramQueuedMessage telegramQueue[QUEUE_SIZE];
-static uint8_t queueHead = 0;
-static uint8_t queueCount = 0;
-static uint8_t queueFailures = 0;
-static uint32_t retryAt = 0;
-
-static void tb_queue_message(int64_t chatId, const char* text) {
-	if (text == nullptr) return;
-	if (queueCount >= QUEUE_SIZE) {
-		LOG(println, PSTR("Telegram queue is full"));
-		return;
-	}
-	const uint8_t tail = (queueHead + queueCount) % QUEUE_SIZE;
-	telegramQueue[tail].chatId = chatId;
-	telegramQueue[tail].text = text;
-	queueCount++;
-}
-
-void tb_send_msg(const char* text) {
-	tb_queue_message(0, text);
-}
-
-bool tb_has_pending() {
-	return queueCount > 0;
-}
-
-void tb_send_delayed() {
-	if (queueCount == 0 || (retryAt && millis() < retryAt)) return;
-	if (tb_real_send_message(telegramQueue[queueHead].chatId, telegramQueue[queueHead].text.c_str())) {
-		telegramQueue[queueHead].text = "";
-		telegramQueue[queueHead].chatId = 0;
-		queueHead = (queueHead + 1) % QUEUE_SIZE;
-		queueCount--;
-		queueFailures = 0;
-		retryAt = 0;
-		return;
-	}
-	queueFailures++;
-	const uint32_t delayMultiplier = queueFailures < 4 ? (1UL << (queueFailures - 1)) : 8UL;
-	const uint32_t retryDelay = min(
-		TELEGRAM_RETRY_DELAY * delayMultiplier,
-		TELEGRAM_RETRY_DELAY_MAX);
-	retryAt = millis() + retryDelay;
-	LOG(printf_P, PSTR("Telegram retry %u in %lu ms (message retained)\n"),
-		(unsigned int)queueFailures + 1, retryDelay);
-}
-#endif
-// Отправка сообщений (постановка в очередь)
 void tb_send_msg(const String& text) {
 	tb_send_msg(text.c_str());
 }
 
-void tb_send_reply(int64_t chatId, const String& text) {
-	tb_queue_message(chatId, text.c_str());
-}
-
 // Обработка входящего сообщения телеграмм
 String telegramCallback(TResult& msg) {
-	String reply = telegramHandle(msg);
-	if (reply.length() > 0) tb_send_reply(msg.chatId, reply);
-	return "";
-}
-
-static String telegramHandle(TResult& msg) {
 	char buf[100];
 
 	// выводим ID чата, имя юзера и текст сообщения
 	LOG(printf_P, PSTR("From telegram:%lld;%s;%lld;%s.\n"), msg.chatId, msg.from.c_str(), msg.messageId, msg.text.c_str());
-
-	if(ts.tb_rate > ts.tb_accelerated)
-		telegramTimer.setInterval(1000U * ts.tb_accelerated);
-	last_telegram = getTimeU();
 
 	String original = msg.text;
 	msg.text.trim();
@@ -323,16 +197,20 @@ static String telegramHandle(TResult& msg) {
 			LOG(println, String(F("rewrite to: ")) + msg.text);
 		}
 
+		// открепить датчик
+		if (bot.is_command(msg.text, F("unpin")) || msg.text == "/") {
+			pinned = -1;
+			msg.text = F("menu");
+		} else
+
 		// закрепление номера датчика
 		if (bot.is_command(msg.text, F("pin"))) {
 			int n = constrain(msg.text.substring(msg.text.lastIndexOf(" ")).toInt(), 0, MAX_SENSORS-1);
 			if (sensor[n].registered >= getTimeU() - ts.sensor_timeout*60) {
 				pinned = n;
-				tb_send_msg(String(F("Pinned ")) + String(pinned) + String(F("[MENU]Unpin\tHelp")));
-				return F("");
+				return String(F("Pinned ")) + String(pinned) + String(F("[MENU]Unpin\tHelp"));
 			} else {
-				tb_send_msg(F("format:\npin n\nn=0..9"));
-				return F("");
+				return F("format:\npin n\nn=0..9");
 			}
 		}
 
@@ -343,20 +221,12 @@ static String telegramHandle(TResult& msg) {
 			LOG(println, String(F("rewrite to: ")) + msg.text);
 		}
 
-		// открепить датчик
-		if (bot.is_command(msg.text, F("unpin")) || msg.text == "/") {
-			pinned = -1;
-			msg.text = F("menu");
-		}
-
 		if (bot.is_command(msg.text, F("last"))) {
 			// ограничение в 48 строк лога из-за ограничение на стек в 2кб. (48*40=1920 + переменные)
-			tb_send_msg(read_log_file(constrain(msg.text.substring(msg.text.lastIndexOf(" ")).toInt(), 1, 48)));
-			return F("");
+			return read_log_file(constrain(msg.text.substring(msg.text.lastIndexOf(" ")).toInt(), 1, 48));
 		}
 		if (bot.is_command(msg.text, F("uptime"))) {
-			tb_send_msg(getUptime(buf));
-			return F("");
+			return getUptime(buf);
 		}
 		if (bot.is_command(msg.text, F("on"))) {
 			if(!sec_enable) {
@@ -372,10 +242,10 @@ static String telegramHandle(TResult& msg) {
 				save_log_file(SEC_TEXT_DISABLE);
 				save_config_security();
 			}
-			return F("Отсылка сообщений отключена.");
+			return txt_TB_send_disabled[gs.language];
 		}
 		if (isDigit(msg.text[0])) {
-			// запрос внешнего датчика
+			// запрос внешнего датчика (асинхронно через AsyncHTTP)
 			int8_t n = constrain(msg.text.toInt(), 0, MAX_SENSORS-1);
 			if(sensor[n].registered >= getTimeU() - ts.sensor_timeout*60) {
 				String url = String(F("http://")) + sensor[n].ip.toString() + String(F("/api?pin=")) + ts.pin_code + "&";
@@ -401,24 +271,17 @@ static String telegramHandle(TResult& msg) {
 					}
 				}
 				LOG(println, url);
-				WiFiClient client;
-				HTTPClient html;
-				html.begin(client, url.c_str());
-				int httpResponseCode = html.GET();
-				String res;
-				if (httpResponseCode == 200) {
-					// ответ от датчика запихивается сразу в telegram, обработку делает ArduinoJson
-					res = sensor[n].hostname + "\n" + html.getString();
-				} else {
-					res = sensor[n].hostname + " error: " + String(httpResponseCode);
-				}
-		        // Free resources
-		        html.end();
-				tb_send_msg(res);
+				int64_t c_id = msg.chatId;
+				int64_t t_id = msg.threadId;
+				httpClient.get(url, [c_id, t_id, n](AsyncHttpResponse& res) {
+					String answer = res.isSuccess() ?
+						sensor[n].hostname + "\n" + res.body :
+						sensor[n].hostname + " error: " + res.errorString();
+					bot.sendMessage(c_id, answer, t_id);
+				});
 				return F("");
 			} else {
-				tb_send_msg(F("датчик неактивен"));
-				return F("");
+				return txt_TB_sensor_inactive[gs.language];
 			}
 		}
 		if (bot.is_command(msg.text, "show") || bot.is_command(msg.text, "send")) {
@@ -437,11 +300,9 @@ static String telegramHandle(TResult& msg) {
 			if (pos>0) {
 				String to_show = original.substring(pos+1);
 				messages[MESSAGE_WEB].text = to_show;
-				tb_send_msg(String(txt_TB_shown[gs.language]) + to_show);
-				return F("");
+				return String(txt_TB_shown[gs.language]) + to_show;
 			} else {
-				tb_send_msg(txt_TB_nothing_to_show[gs.language]);
-				return F("");
+				return txt_TB_nothing_to_show[gs.language];
 			}
 		}
 #ifdef SRX
@@ -452,19 +313,15 @@ static String telegramHandle(TResult& msg) {
 				mp3_stop(); // остановить то, что сейчас играет
 				if (track > 0 && track <= mp3_all) {
 					mp3_play(track);
-					tb_send_msg(String(F("play track: ")) + String(track));
-					return F("");
+					return String(txt_TB_played[gs.language]) + String(track);
 				} else if (track == 0) {
 					mp3_stop();
-					tb_send_msg(txt_TB_play_stopped[gs.language]);
-					return F("");
+					return txt_TB_play_stopped[gs.language];
 				} else {
-					tb_send_msg(txt_TB_wrong_track[gs.language]);
-					return F("");
+					return txt_TB_wrong_track[gs.language];
 				}
 			} else {
-				tb_send_msg(txt_TB_track_not_specified[gs.language]);
-				return F("");
+				return txt_TB_track_not_specified[gs.language];
 			}
 		}
 		if (bot.is_command(msg.text, "volume")) {
@@ -472,11 +329,9 @@ static String telegramHandle(TResult& msg) {
 			if (pos>0) {
 				int vol = constrain(msg.text.substring(pos+1).toInt(), 0, 15);
 				mp3_volume(vol);
-				tb_send_msg(String(txt_TB_volume_set_to[gs.language]) + String(vol));
-				return F("");
+				return String(txt_TB_volume_set_to[gs.language]) + String(vol);
 			} else {
-				tb_send_msg(txt_TB_volume_not_specified[gs.language]);
-				return F("");
+				return txt_TB_volume_not_specified[gs.language];
 			}
 		}
 #endif
@@ -493,12 +348,12 @@ static String telegramHandle(TResult& msg) {
 			save_config_telegram();
 			fl_start = true;
 			fl_auth = false;
-			return F("Вышли...");
+			return txt_TB_logged_out[gs.language];
 		}
 	} else { // конец команд для авторизированных, дальше команды доступные всем
  		if (bot.is_command(msg.text, F("login"))) {
 			fl_secretWanted = true;
-			return F("Пароль доступа?");
+			return txt_TB_password_prompt[gs.language];
 		}
 	}
 	// Команды доступные для всех (включая группы)
@@ -536,47 +391,60 @@ static String telegramHandle(TResult& msg) {
 		if (!ws.weather) {
 			return String(txt_TB_weather_not_available[gs.language]);
 		}
-		char txt[1536];
-		char* pos = txt;
+		String out;
+		out.reserve(512);
+		char part[64];
 		// Поточна погода
-		pos += sprintf_P(pos, PSTR("*Погода:*\n"));
+		out += txt_TB_weather_header[gs.language];
 		if (ws.weather_icon) {
-			pos += sprintf_P(pos, PSTR("%s "), utf8_to_str(weather_icon_code(wd.weather_code)));
+			out += utf8_to_str(weather_icon_code(wd.weather_code));
+			out += ' ';
 		}
 		if (ws.temperature) {
-			pos += add_temperature(pos, wd.temperature);
-			pos += sprintf_P(pos, PSTR(" "));
+			add_temperature(part, wd.temperature);
+			out += part;
+			out += ' ';
 		}
-		if (ws.humidity) pos += sprintf_P(pos, PSTR("💧 %u%% "), wd.humidity);
+		if (ws.humidity) {
+			sprintf_P(part, PSTR("💧 %u%% "), wd.humidity);
+			out += part;
+		}
 		if (ws.pressure) {
-			pos += add_pressure(pos, wd.pressure);
-			pos += sprintf_P(pos, PSTR(" "));
+			add_pressure(part, wd.pressure);
+			out += part;
+			out += ' ';
 		}
 		if (ws.wind_speed && wd.wind_speed >= 2) {
-			pos += sprintf_P(pos, PSTR("💨 "));
-			pos += add_speed(pos, wd.wind_speed, !ws.wind_gusts);
+			out += F("💨 ");
+			add_speed(part, wd.wind_speed, !ws.wind_gusts);
+			out += part;
 		}
 		// Прогноз
 		if (ws.forecast_days > 0) {
-			pos += sprintf_P(pos, PSTR("\n\n*Прогноз:*"));
+			out += txt_TB_forecast_header[gs.language];
 			for(uint8_t i=0; i<ws.forecast_days; i++) {
-				pos += sprintf_P(pos, PSTR("\n*%s:*"), txt_ForecastDay[i][gs.language]);
+				sprintf_P(part, PSTR("\n*%s:*"), txt_ForecastDay[i][gs.language]);
+				out += part;
 				if (ws.weather_iconF) {
-					pos += sprintf_P(pos, PSTR(" %s"), utf8_to_str(weather_icon_code(fd[i].weather_code)));
+					out += ' ';
+					out += utf8_to_str(weather_icon_code(fd[i].weather_code));
 				}
 				if (ws.temperatureF) {
-					pos += sprintf_P(pos, PSTR(" "));
-					pos += add_temperature(pos, fd[i].temperature_min, false, false);
-					pos += sprintf_P(pos, PSTR("…"));
-					pos += add_temperature(pos, fd[i].temperature_max, true, false);
+					out += ' ';
+					add_temperature(part, fd[i].temperature_min, false, false);
+					out += part;
+					out += F("…");
+					add_temperature(part, fd[i].temperature_max, true, false);
+					out += part;
 				}
 				if (ws.wind_speedF && fd[i].wind_speed >= 2) {
-					pos += sprintf_P(pos, PSTR(" 💨 "));
-					pos += add_speed(pos, fd[i].wind_speed, false);
+					out += F(" 💨 ");
+					add_speed(part, fd[i].wind_speed, false);
+					out += part;
 				}
 			}
 		}
-		return String(txt);
+		return out;
 	}
 	if (fl_start || bot.is_command(msg.text, F("start")) || bot.is_command(msg.text, F("menu"))) {
 		// показать юзер меню (\t - горизонтальное разделение кнопок, \n - вертикальное

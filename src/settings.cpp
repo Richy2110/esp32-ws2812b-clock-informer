@@ -247,7 +247,6 @@ bool load_config_telegram() {
 	ts.tb_secret = doc[F("tb_secret")].as<String>();
 	ts.tb_rate = doc[F("tb_rate")];
 	ts.tb_accelerated = doc[F("tb_accelerated")];
-	telegramTimer.setInterval(1000U * ts.tb_rate);
 	ts.tb_accelerate = doc[F("tb_accelerate")];
 	ts.tb_ban = doc[F("tb_ban")];
 	ts.rcount = doc[F("rcount")];

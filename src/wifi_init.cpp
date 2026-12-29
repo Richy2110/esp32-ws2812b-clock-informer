@@ -7,14 +7,14 @@
 */
 
 #include <Arduino.h>
-#include <WiFiManager.h> // https://github.com/tzapu/WiFiManager
+#include <WiFiSetup.h>
 #include "defines.h"
 #include "runningText.h"
 #include "web.h"
 #include "wifi_init.h"
 #include "wifi_init_translation.h"
 
-WiFiManager wm;
+WiFiSetup wm;
 
 bool wifi_isConnected = false;
 bool wifi_isPortal = false;
@@ -23,6 +23,9 @@ String wifi_message = "";
 void wifi_setup() {
 	WiFi.setHostname(gs.clock_name.c_str());
 	WiFi.mode(WIFI_STA);
+	#ifdef ESP32
+	WiFi.setSleep(false);
+	#endif
 	wm.setWiFiAutoReconnect(true);
 	wm.setEnableConfigPortal(false);
 

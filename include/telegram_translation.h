@@ -161,40 +161,30 @@ const char PROGMEM T_TB_dont_understand_ru[] = "Я не понимаю.";
 const char PROGMEM T_TB_dont_understand_ua[] = "Я не розумію.";
 const char* PROGMEM txt_TB_dont_understand[LANGUAGES] = {T_TB_dont_understand_en, T_TB_dont_understand_ru, T_TB_dont_understand_ua};
 
-const char PROGMEM T_TB_wifi_reset_confirm_en[] = "Confirm Reset";
-const char PROGMEM T_TB_wifi_reset_confirm_ru[] = "Подтвердить";
-const char PROGMEM T_TB_wifi_reset_confirm_ua[] = "Підтвердити";
-const char* PROGMEM txt_TB_wifi_reset_confirm[LANGUAGES] = {T_TB_wifi_reset_confirm_en, T_TB_wifi_reset_confirm_ru, T_TB_wifi_reset_confirm_ua};
+const char PROGMEM T_TB_sensor_inactive_en[] = "Sensor is inactive.";
+const char PROGMEM T_TB_sensor_inactive_ru[] = "Датчик неактивен.";
+const char PROGMEM T_TB_sensor_inactive_ua[] = "Датчик неактивний.";
+const char* PROGMEM txt_TB_sensor_inactive[LANGUAGES] = {T_TB_sensor_inactive_en, T_TB_sensor_inactive_ru, T_TB_sensor_inactive_ua};
 
-const char PROGMEM T_TB_wifi_reset_execute_en[] = "WiFi Reset";
-const char PROGMEM T_TB_wifi_reset_execute_ru[] = "Сброс WiFи";
-const char PROGMEM T_TB_wifi_reset_execute_ua[] = "Скидання WiFі";
-const char* PROGMEM txt_TB_wifi_reset_execute[LANGUAGES] = {T_TB_wifi_reset_execute_en, T_TB_wifi_reset_execute_ru, T_TB_wifi_reset_execute_ua};
+const char PROGMEM T_TB_logged_out_en[] = "Logged out...";
+const char PROGMEM T_TB_logged_out_ru[] = "Вышли...";
+const char PROGMEM T_TB_logged_out_ua[] = "Вийшли...";
+const char* PROGMEM txt_TB_logged_out[LANGUAGES] = {T_TB_logged_out_en, T_TB_logged_out_ru, T_TB_logged_out_ua};
 
-const char PROGMEM T_TB_wifi_reset_cancelled_en[] = "Cancelled";
-const char PROGMEM T_TB_wifi_reset_cancelled_ru[] = "Отменено";
-const char PROGMEM T_TB_wifi_reset_cancelled_ua[] = "Скасовано";
-const char* PROGMEM txt_TB_wifi_reset_cancelled[LANGUAGES] = {T_TB_wifi_reset_cancelled_en, T_TB_wifi_reset_cancelled_ru, T_TB_wifi_reset_cancelled_ua};
+const char PROGMEM T_TB_password_prompt_en[] = "Access password?";
+const char PROGMEM T_TB_password_prompt_ru[] = "Пароль доступа?";
+const char PROGMEM T_TB_password_prompt_ua[] = "Пароль доступу?";
+const char* PROGMEM txt_TB_password_prompt[LANGUAGES] = {T_TB_password_prompt_en, T_TB_password_prompt_ru, T_TB_password_prompt_ua};
 
-const char PROGMEM T_TB_wifi_reset_confirm_again_en[] = "Press once more";
-const char PROGMEM T_TB_wifi_reset_confirm_again_ru[] = "Нажмите еще раз!";
-const char PROGMEM T_TB_wifi_reset_confirm_again_ua[] = "Натисніть ще раз!";
-const char* PROGMEM txt_TB_wifi_reset_confirm_again[LANGUAGES] = {T_TB_wifi_reset_confirm_again_en, T_TB_wifi_reset_confirm_again_ru, T_TB_wifi_reset_confirm_again_ua};
+const char PROGMEM T_TB_weather_header_en[] = "*Weather:*\n";
+const char PROGMEM T_TB_weather_header_ru[] = "*Погода:*\n";
+const char PROGMEM T_TB_weather_header_ua[] = "*Погода:*\n";
+const char* PROGMEM txt_TB_weather_header[LANGUAGES] = {T_TB_weather_header_en, T_TB_weather_header_ru, T_TB_weather_header_ua};
 
-const char PROGMEM T_TB_menu_buttons_en[] = "1-Alert 2-IP 3-WiFi";
-const char PROGMEM T_TB_menu_buttons_ru[] = "1-Тревога 2-IP 3-WiFи";
-const char PROGMEM T_TB_menu_buttons_ua[] = "1-Тривога 2-IP 3-WiFі";
-const char* PROGMEM txt_TB_menu_buttons[LANGUAGES] = {T_TB_menu_buttons_en, T_TB_menu_buttons_ru, T_TB_menu_buttons_ua};
-
-const char PROGMEM T_TB_wifi_reset_prompt_en[] = "WiFi Reset? Press 2x";
-const char PROGMEM T_TB_wifi_reset_prompt_ru[] = "Сбросить настройки WiFi? Нажмите 2 раза!";
-const char PROGMEM T_TB_wifi_reset_prompt_ua[] = "Скидання налаштувань WiFi? Натисніть 2 рази!";
-const char* PROGMEM txt_TB_wifi_reset_prompt[LANGUAGES] = {T_TB_wifi_reset_prompt_en, T_TB_wifi_reset_prompt_ru, T_TB_wifi_reset_prompt_ua};
-
-const char PROGMEM T_TB_alarm_stopped_en[] = "Alarm stopped";
-const char PROGMEM T_TB_alarm_stopped_ru[] = "Будильник отключен";
-const char PROGMEM T_TB_alarm_stopped_ua[] = "Будильник вимкнено";
-const char* PROGMEM txt_TB_alarm_stopped[LANGUAGES] = {T_TB_alarm_stopped_en, T_TB_alarm_stopped_ru, T_TB_alarm_stopped_ua};
+const char PROGMEM T_TB_forecast_header_en[] = "\n\n*Forecast:*";
+const char PROGMEM T_TB_forecast_header_ru[] = "\n\n*Прогноз:*";
+const char PROGMEM T_TB_forecast_header_ua[] = "\n\n*Прогноз:*";
+const char* PROGMEM txt_TB_forecast_header[LANGUAGES] = {T_TB_forecast_header_en, T_TB_forecast_header_ru, T_TB_forecast_header_ua};
 
 const char PROGMEM T_TB_weather_not_available_en[] = "Weather data not available. Configure weather in settings.";
 const char PROGMEM T_TB_weather_not_available_ru[] = "Данные о погоде недоступны. Настройте погоду в параметрах.";

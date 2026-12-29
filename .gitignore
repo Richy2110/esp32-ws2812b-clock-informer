@@ -1,12 +1,16 @@
-.pio
+.pio/
 .vscode/
+.cache/
+compile_commands.json
 data/*.json
 !data/localization_*.json
 !data/clear_*.json
 data/log*.txt
 include/defines.h
-lib
+lib/
 *.log
+*.tmp
+*.bak
 build_output.txt
 build_log.txt
 err.log
@@ -15,3 +19,4 @@ out.log
 output.txt
 pio_output.txt
 log.txt
+page.html
