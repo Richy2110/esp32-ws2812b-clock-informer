@@ -94,7 +94,11 @@ void drawChar(const uint8_t* pointer, int16_t startX, int16_t startY, uint8_t LW
 						}
 						}
 					}
-					drawPixelXY(startX + x, startY + y + TEXT_BASELINE, (led_brightness > 1 && fl_5v) || !gs.energy_saver ? letterColor: CRGB::Red);
+					if (fl_5v || !gs.energy_saver) {
+						drawPixelXY(startX + x, startY + y + TEXT_BASELINE, led_brightness > 1 ? letterColor: CRGB::Red);
+					} else {
+						drawPixelXY(startX + x, startY + y + TEXT_BASELINE, letterColor);
+					}
 				}
 			}
 		}
