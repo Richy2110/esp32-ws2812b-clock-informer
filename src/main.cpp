@@ -742,6 +742,10 @@ void loop() {
 		} else if(fl_5v) {
 			digitalWrite(PIN_RELAY, RELAY_OFF);
 			if(gs.bright_mode==2) set_brightness(gs.bright0);
+		} else if(!fl_5v && !gs.energy_saver && gs.bright_mode==2) {
+			// когда энергосберегающий режим отключен, применить текущую яркость даже без 5V
+			set_brightness(gs.bright0);
+			old_brightness = -1;
 		}
 	}
 	#endif
@@ -804,7 +808,7 @@ void loop() {
 		forecaster_update_data();
 	}
 
-	if(autoBrightnessTimer.isReady() && fl_5v) {
+	if(autoBrightnessTimer.isReady() && (fl_5v || !gs.energy_saver)) {
 		int16_t cur_brightness = readPhotoSensor();
 		current_light_sensor = cur_brightness; // сохраняем текущее значение датчика света
 		// "охранная" функция: сравнение сглаженной освещённости с интервалом 2 секунды
