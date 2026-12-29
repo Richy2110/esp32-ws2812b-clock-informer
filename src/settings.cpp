@@ -93,6 +93,7 @@ bool load_config_main() {
 	gs.run_allow = doc[F("run_allow")];
 	gs.run_begin = doc[F("run_begin")];
 	gs.dsp_off = doc[F("dsp_off")];
+	gs.energy_saver = doc[F("energy_saver")];
 	gs.run_end = doc[F("run_end")];
 	gs.wide_font = doc[F("wide_font")];
 	gs.show_move = doc[F("show_move")];
@@ -163,6 +164,7 @@ bool save_config_main() {
 	doc[F("run_begin")] = gs.run_begin;
 	doc[F("run_end")] = gs.run_end;
 	doc[F("dsp_off")] = gs.dsp_off;
+	doc[F("energy_saver")] = gs.energy_saver;
 	doc[F("wide_font")] = gs.wide_font;
 	doc[F("show_move")] = gs.show_move;
 	doc[F("delay_move")] = gs.delay_move;
@@ -244,6 +246,7 @@ bool load_config_telegram() {
 	ts.tb_chats = doc[F("tb_chats")].as<String>();
 	ts.tb_token = doc[F("tb_token")].as<String>();
 	if (!doc[F("tb_group_chat")].isNull()) ts.tb_group_chat = doc[F("tb_group_chat")].as<String>();
+	if (!doc[F("notify_power")].isNull()) ts.notify_power = doc[F("notify_power")];
 	ts.tb_secret = doc[F("tb_secret")].as<String>();
 	ts.tb_rate = doc[F("tb_rate")];
 	ts.tb_accelerated = doc[F("tb_accelerated")];
@@ -272,6 +275,7 @@ void save_config_telegram() {
 	doc[F("tb_chats")] = ts.tb_chats;
 	doc[F("tb_token")] = ts.tb_token;
 	doc[F("tb_group_chat")] = ts.tb_group_chat;
+	doc[F("notify_power")] = ts.notify_power;
 	doc[F("tb_secret")] = ts.tb_secret;
 	doc[F("tb_rate")] = ts.tb_rate;
 	doc[F("tb_accelerated")] = ts.tb_accelerated;

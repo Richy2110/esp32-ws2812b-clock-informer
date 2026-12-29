@@ -94,7 +94,7 @@ void drawChar(const uint8_t* pointer, int16_t startX, int16_t startY, uint8_t LW
 						}
 						}
 					}
-					drawPixelXY(startX + x, startY + y + TEXT_BASELINE, led_brightness > 1 && fl_5v ? letterColor: CRGB::Red);
+					drawPixelXY(startX + x, startY + y + TEXT_BASELINE, (led_brightness > 1 && fl_5v) || !gs.energy_saver ? letterColor: CRGB::Red);
 				}
 			}
 		}
@@ -349,8 +349,16 @@ void display_tick(bool clear) {
 	if(fl_led_motion) drawPixelXY(WIDTH - 1, 0, CRGB::Green);
 	#endif
  	// выключение матрицы в ночном режиме и нет движения - погасить все светодиоды
-	if(gs.dsp_off && !fl_action_move && !fl_run_allow && !fl_led_motion &&
-		!airAlertNightDisplayActive()) FastLED.clearData();
+	bool shouldTurnOff = gs.dsp_off && !fl_action_move && !fl_run_allow && !fl_led_motion &&
+		!airAlertNightDisplayActive();
+	
+	// энергосбережение при низком свете
+	if(gs.energy_saver && !fl_action_move && !fl_run_allow && !fl_led_motion && 
+		!airAlertNightDisplayActive() && current_light_sensor < 50) {
+		shouldTurnOff = true;
+	}
+	
+	if(shouldTurnOff) FastLED.clearData();
 
 	unsigned long start = 0;
 	// вывод часто срывается, по этому выводить кадр пока не получится. Признак неудачи - отклонение > 25%

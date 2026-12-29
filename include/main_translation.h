@@ -126,4 +126,24 @@ const char PROGMEM T_sec_brightness_ru[] = "Изменилось освещен�
 const char PROGMEM T_sec_brightness_ua[] = "Змінилося освітлення: %i -> %i";
 const char* PROGMEM txt_sec_brightness[LANGUAGES] = {T_sec_brightness_en, T_sec_brightness_ru, T_sec_brightness_ua};
 
+const char PROGMEM T_power_off_en[] = "🔴 %s <b>POWER OFF</b>\n\nPower was on for: %s";
+const char PROGMEM T_power_off_ru[] = "🔴 %s <b>ЭЛЕКТРИЧЕСТВО ОТКЛЮЧЕНО</b>\n\nЭлектричество было: %s";
+const char PROGMEM T_power_off_ua[] = "🔴 %s <b>СВІТЛО ВИМКНУЛИ</b>\n\nСвітло було: %s";
+const char* PROGMEM txt_power_off[LANGUAGES] = {T_power_off_en, T_power_off_ru, T_power_off_ua};
+
+const char PROGMEM T_power_on_en[] = "🟢 %s <b>POWER RESTORED</b>\n\nOutage duration: %s";
+const char PROGMEM T_power_on_ru[] = "🟢 %s <b>ЭЛЕКТРИЧЕСТВО ПОЯВИЛОСЬ</b>\n\nДлительность отключения: %s";
+const char PROGMEM T_power_on_ua[] = "🟢 %s <b>СВІТЛО З'ЯВИЛОСЯ</b>\n\nТривалість відключення: %s";
+const char* PROGMEM txt_power_on[LANGUAGES] = {T_power_on_en, T_power_on_ru, T_power_on_ua};
+
+const char PROGMEM T_power_duration_en[] = "%lud %02luh %02lum %02lus";
+const char PROGMEM T_power_duration_ru[] = "%lu д. %02lu ч. %02lu мин. %02lu с.";
+const char PROGMEM T_power_duration_ua[] = "%lu д. %02lu год. %02lu хв. %02lu с.";
+const char* PROGMEM txt_power_duration[LANGUAGES] = {T_power_duration_en, T_power_duration_ru, T_power_duration_ua};
+
+const char PROGMEM T_power_time_unknown_en[] = "time not synchronized";
+const char PROGMEM T_power_time_unknown_ru[] = "время не синхронизировано";
+const char PROGMEM T_power_time_unknown_ua[] = "час не синхронізовано";
+const char* PROGMEM txt_power_time_unknown[LANGUAGES] = {T_power_time_unknown_en, T_power_time_unknown_ru, T_power_time_unknown_ua};
+
 #endif

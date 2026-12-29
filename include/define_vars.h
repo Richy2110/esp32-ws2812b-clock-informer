@@ -18,6 +18,7 @@ extern bool fl_timeNotSync;
 extern bool fl_needStartTime;
 extern bool fl_ntpRequestIsSend;
 extern bool fl_led_motion;
+extern int16_t current_light_sensor; // текущее показание датчика света
 extern bool nvram_enable;
 extern uint8_t rtc_enable;
 extern uint8_t fl_barometerIsInit;
@@ -72,6 +73,7 @@ struct Global_Settings {
 	uint8_t show_move = 1; // включение светодиода датчика движения
 	uint8_t delay_move = 5; // задержка срабатывания датчика движения (если есть ложные срабатывания)
 	uint8_t max_move = 30; // максимальное время работы матрицы при питании от аккумулятора
+	uint8_t energy_saver = 1; // энергосбережение матрицы при низком свете (автоматическое отключение при отсутствии света)
 	int8_t tz_shift = TIMEZONE; // временная зона, смещение локального времени относительно Гринвича
 	uint8_t tz_dst = DSTSHIFT; // смещение летнего времени
 	uint8_t tz_adjust = 0; // корректировать часовой пояс по серверу погоды
@@ -124,6 +126,7 @@ struct Telegram_Settings {
 	String tb_secret = ""; // пароль для подключения функции управления из чата в телеграм
 	String tb_token = ""; // API токен бота
 	String tb_group_chat = ""; // ID группы для уведомлений
+	uint8_t notify_power = 1; // уведомлять об отключении и включении основного питания
 	uint16_t tb_rate = 300; // интервал запроса новых команд в секундах
 	uint16_t tb_accelerated = TELEGRAM_ACCELERATED; // ускоренный интервал запроса новых команд в секундах
 	uint16_t tb_accelerate = TELEGRAM_ACCELERATE; // время в течении которого будет работать ускорение

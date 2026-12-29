@@ -460,6 +460,7 @@ void save_settings() {
 	web.time(F("run_begin"), gs.run_begin);
 	web.time(F("run_end"), gs.run_end);
 	web.checkbox(F("dsp_off"), gs.dsp_off);
+	web.checkbox(F("energy_saver"), gs.energy_saver);
 	web.checkbox(F("wide_font"), gs.wide_font);
 	web.checkbox(F("show_move"), gs.show_move);
 	web.to_int(F("delay_move"), gs.delay_move, 0, 10);
@@ -557,6 +558,7 @@ void save_telegram() {
 	fl_setTelegram |= web.to_string(F("tb_token"), ts.tb_token);
 	fl_setTelegram |= web.to_string(F("tb_group_chat"), ts.tb_group_chat);
 	fl_setTelegram |= web.to_string(F("tb_secret"), ts.tb_secret);
+	web.checkbox(F("notify_power"), ts.notify_power);
 	fl_setTelegram |= web.to_int(F("tb_rate"), ts.tb_rate, 0, 3600);
 	fl_setTelegram |= web.to_int(F("tb_accelerated"), ts.tb_accelerated, 1, 600);
 	fl_setTelegram |= web.to_int(F("tb_accelerate"), ts.tb_accelerate, 1, 3600);

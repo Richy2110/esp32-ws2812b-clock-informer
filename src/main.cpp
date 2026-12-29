@@ -71,6 +71,8 @@ bool fs_isStarted = false;
 time_t alarmStartTime = 0;
 // яркость прошлого цикла
 int16_t old_brightness = 5000;
+// текущее показание датчика света
+int16_t current_light_sensor = 0;
 // состояние датчика движения
 bool cur_motion = false;
 // индикация движения
@@ -91,6 +93,7 @@ bool fl_demo = false;
 bool fl_password_reset_req = false;
 // флаг наличия питания
 bool fl_5v = true;
+static uint32_t powerStateSince = 0;
 // Разрешение отображения на матрице
 bool fl_allowLEDS = true;
 // Текущая мелодия будильника, которая должна играть
@@ -139,6 +142,8 @@ void setup() {
 	#endif
 	#ifdef PIN_5V
 		pinMode(PIN_5V, INPUT);
+		fl_5v = digitalRead(PIN_5V);
+		powerStateSince = millis();
 	#endif
 	pinMode(PIN_RELAY, OUTPUT);
 	digitalWrite(PIN_RELAY, RELAY_OFF);
@@ -701,8 +706,34 @@ void loop() {
 	// проверка наличия напряжения 5 Вольт
 	#ifdef PIN_5V
 	if(digitalRead(PIN_5V) != fl_5v) {
-		fl_5v = ! fl_5v;
+		const uint32_t stateDuration = millis() - powerStateSince;
+		powerStateSince = millis();
+		fl_5v = !fl_5v;
 		if(sec_enable) save_log_file(fl_5v ? SEC_TEXT_POWERED: SEC_TEXT_POWEROFF);
+		if(ts.notify_power) {
+			tm eventTime = getTime();
+			char eventText[24];
+			char durationText[48];
+			char notification[160];
+			const bool timeIsValid = eventTime.tm_year + 1900 >= 2024;
+			const char* eventClock = txt_power_time_unknown[gs.language];
+			if(timeIsValid) {
+				snprintf_P(eventText, sizeof(eventText), PSTR("%02u:%02u"), eventTime.tm_hour, eventTime.tm_min);
+				eventClock = eventText;
+			}
+
+			const uint32_t seconds = stateDuration / 1000UL;
+			const uint32_t days = seconds / 86400UL;
+			const uint32_t hours = (seconds % 86400UL) / 3600UL;
+			const uint32_t minutes = (seconds % 3600UL) / 60UL;
+			snprintf_P(durationText, sizeof(durationText), txt_power_duration[gs.language],
+				(unsigned long)days, (unsigned long)hours, (unsigned long)minutes,
+				(unsigned long)(seconds % 60UL));
+			snprintf_P(notification, sizeof(notification),
+				fl_5v ? txt_power_on[gs.language] : txt_power_off[gs.language],
+				eventClock, durationText);
+			tb_send_msg(notification);
+		}
 		fl_allowLEDS = fl_5v;
 		// если нет питания - отключить питание матрицы и снизить яркость на минимум
 		if(!fl_5v) {
@@ -775,6 +806,7 @@ void loop() {
 
 	if(autoBrightnessTimer.isReady() && fl_5v) {
 		int16_t cur_brightness = readPhotoSensor();
+		current_light_sensor = cur_brightness; // сохраняем текущее значение датчика света
 		// "охранная" функция: сравнение сглаженной освещённости с интервалом 2 секунды
 		static int16_t sec_old_brightness = -1;
 		static unsigned long sec_brightness_time = 0;
