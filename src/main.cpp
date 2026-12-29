@@ -735,11 +735,11 @@ void loop() {
 			tb_send_msg(notification);
 		}
 		fl_allowLEDS = fl_5v;
-		// если нет питания - отключить питание матрицы и снизить яркость на минимум
-		if(!fl_5v) {
+		// если нет питания и режим энергосбережения включен - снизить яркость на минимум
+		if(!fl_5v && gs.energy_saver) {
 			set_brightness(1);
 			old_brightness = 1;
-		} else {
+		} else if(fl_5v) {
 			digitalWrite(PIN_RELAY, RELAY_OFF);
 			if(gs.bright_mode==2) set_brightness(gs.bright0);
 		}
