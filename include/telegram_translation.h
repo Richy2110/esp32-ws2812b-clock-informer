@@ -26,6 +26,16 @@ const char PROGMEM T_TB_status_ru[] = "Датчик: %s.\nПитание: %s.\n�
 const char PROGMEM T_TB_status_ua[] = "Датчик: %s.\nЖивлення: %s.\nОсвітлення: %d -> %d.";
 const char* PROGMEM txt_TB_status[LANGUAGES] = {T_TB_status_en, T_TB_status_ru, T_TB_status_ua};
 
+const char PROGMEM T_TB_power_present_en[] = "**PRESENT** ✅";
+const char PROGMEM T_TB_power_present_ru[] = "**ПРИСУТСТВУЕТ** ✅";
+const char PROGMEM T_TB_power_present_ua[] = "**ПРИСУТНЯ** ✅";
+const char* PROGMEM txt_TB_power_present[LANGUAGES] = {T_TB_power_present_en, T_TB_power_present_ru, T_TB_power_present_ua};
+
+const char PROGMEM T_TB_power_missing_en[] = "**MISSING** ⚠️";
+const char PROGMEM T_TB_power_missing_ru[] = "**ОТСУТСТВУЕТ** ⚠️";
+const char PROGMEM T_TB_power_missing_ua[] = "**ВІДСУТНЯ** ⚠️";
+const char* PROGMEM txt_TB_power_missing[LANGUAGES] = {T_TB_power_missing_en, T_TB_power_missing_ru, T_TB_power_missing_ua};
+
 const char PROGMEM T_TB_help_if_en[] = "/help if needed";
 const char PROGMEM T_TB_help_if_ru[] = "/help если надо";
 const char PROGMEM T_TB_help_if_ua[] = "/help якщо треба";

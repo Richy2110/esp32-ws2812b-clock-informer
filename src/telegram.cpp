@@ -358,9 +358,10 @@ String telegramCallback(TResult& msg) {
 	}
 	// Команды доступные для всех (включая группы)
 	if (bot.is_command(msg.text, F("status"))) {
+		const char* powerStatus = fl_5v ? (const char*)pgm_read_ptr(&txt_TB_power_present[gs.language]) : (const char*)pgm_read_ptr(&txt_TB_power_missing[gs.language]);
 		sprintf_P(buf, txt_TB_status[gs.language],
 			sec_enable?F("On"):F("Off"),
-			fl_5v?F("+5V"):F("battery"),
+			powerStatus,
 			analogRead(PIN_PHOTO_SENSOR), led_brightness);
 		String sensors = buf;
 #if USE_I2C == 1
