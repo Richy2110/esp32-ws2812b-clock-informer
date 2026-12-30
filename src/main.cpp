@@ -717,7 +717,7 @@ void loop() {
 			tm eventTime = getTime();
 			char eventText[24];
 			char durationText[48];
-			char notification[160];
+			char notification[256];
 			const bool timeIsValid = eventTime.tm_year + 1900 >= 2024;
 			const char* eventClock = txt_power_time_unknown[gs.language];
 			if(timeIsValid) {

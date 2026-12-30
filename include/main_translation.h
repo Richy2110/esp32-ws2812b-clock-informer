@@ -126,14 +126,14 @@ const char PROGMEM T_sec_brightness_ru[] = "Изменилось освещен�
 const char PROGMEM T_sec_brightness_ua[] = "Змінилося освітлення: %i -> %i";
 const char* PROGMEM txt_sec_brightness[LANGUAGES] = {T_sec_brightness_en, T_sec_brightness_ru, T_sec_brightness_ua};
 
-const char PROGMEM T_power_off_en[] = "🔴 %s <b>POWER OFF</b>\n\nPower was on for: %s";
-const char PROGMEM T_power_off_ru[] = "🔴 %s <b>ЭЛЕКТРИЧЕСТВО ОТКЛЮЧЕНО</b>\n\nЭлектричество было: %s";
-const char PROGMEM T_power_off_ua[] = "🔴 %s <b>СВІТЛО ВИМКНУЛИ</b>\n\nСвітло було: %s";
+const char PROGMEM T_power_off_en[] = "🔴 %s <b>POWER OFF</b>\n\n⏱️ Power was on for: %s";
+const char PROGMEM T_power_off_ru[] = "🔴 %s <b>ЭЛЕКТРИЧЕСТВО ОТКЛЮЧЕНО</b>\n\n⏱️ Электричество было: %s";
+const char PROGMEM T_power_off_ua[] = "🔴 %s <b>СВІТЛО ВИМКНУЛИ</b>\n\n⏱️ Світло було: %s";
 const char* PROGMEM txt_power_off[LANGUAGES] = {T_power_off_en, T_power_off_ru, T_power_off_ua};
 
-const char PROGMEM T_power_on_en[] = "🟢 %s <b>POWER RESTORED</b>\n\nOutage duration: %s";
-const char PROGMEM T_power_on_ru[] = "🟢 %s <b>ЭЛЕКТРИЧЕСТВО ПОЯВИЛОСЬ</b>\n\nДлительность отключения: %s";
-const char PROGMEM T_power_on_ua[] = "🟢 %s <b>СВІТЛО З'ЯВИЛОСЯ</b>\n\nТривалість відключення: %s";
+const char PROGMEM T_power_on_en[] = "🟢 %s <b>POWER RESTORED</b>\n\n⏱️ Outage duration: %s";
+const char PROGMEM T_power_on_ru[] = "🟢 %s <b>ЭЛЕКТРИЧЕСТВО ПОЯВИЛОСЬ</b>\n\n⏱️ Длительность отключения: %s";
+const char PROGMEM T_power_on_ua[] = "🟢 %s <b>СВІТЛО З'ЯВИЛОСЯ</b>\n\n⏱️ Тривалість відключення: %s";
 const char* PROGMEM txt_power_on[LANGUAGES] = {T_power_on_en, T_power_on_ru, T_power_on_ua};
 
 const char PROGMEM T_power_duration_en[] = "%lud %02luh %02lum %02lus";
