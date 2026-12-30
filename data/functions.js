@@ -239,7 +239,7 @@ function localization(cbFunc1,cbFunc2) {
 		}
 		if(cbFunc1) cbFunc1(info);
 		if( info.lang != "en" ) {
-			ajaxRequest("localization_"+info.lang+".json?v=10","GET",null, (ajaxResp) => {
+			ajaxRequest("localization_"+info.lang+".json?v=11","GET",null, (ajaxResp) => {
 				try {
 					const DICT = JSON.parse(ajaxResp.responseText);
 					const i18 = document.querySelectorAll("[i18]");

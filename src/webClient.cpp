@@ -830,6 +830,7 @@ static void aa_queue_sounds(uint16_t flags, bool dismissAlert) {
 		if (levelBit && (aas.threat_melody[levelBit] || aas.melody_on)) {
 			aaSoundQueue[aaSoundCount++] =
 				aas.threat_melody[levelBit] ? aas.threat_melody[levelBit] : aas.melody_on;
+			return;
 		}
 		for (uint8_t bit : aaThreatPriority) {
 			if (!(flags & (1U << bit))) continue;
