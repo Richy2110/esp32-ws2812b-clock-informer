@@ -366,7 +366,7 @@ String telegramCallback(TResult& msg) {
 		String sensors = buf;
 #if USE_I2C == 1
 		char buf2[64];
-		sensors += String(F("\n")) + currentPressureTemp(buf2);
+		sensors += String(F("\n🏠 ")) + currentPressureTemp(buf2);
 #endif
 		// Статус тривоги з усіма активними типами небезпеки
 		sensors += F("\n");
