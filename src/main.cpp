@@ -81,6 +81,8 @@ bool fl_led_motion = false;
 unsigned long last_move = 0;
 // время последнего отключения экрана
 unsigned long last_screen_no5V = 0;
+// время последней проверки состояния 5V (debounce)
+unsigned long last_power_state_check = 0;
 // флаг отработки действия датчика движения
 bool fl_action_move = true;
 // разрешение выводить бегущую строку (уведомления, день недели и число)
@@ -705,7 +707,8 @@ void loop() {
 
 	// проверка наличия напряжения 5 Вольт
 	#ifdef PIN_5V
-	if(digitalRead(PIN_5V) != fl_5v) {
+	if(millis() - last_power_state_check > 100 && digitalRead(PIN_5V) != fl_5v) {
+		last_power_state_check = millis();
 		const uint32_t stateDuration = millis() - powerStateSince;
 		powerStateSince = millis();
 		fl_5v = !fl_5v;
