@@ -384,7 +384,7 @@ String telegramCallback(TResult& msg) {
 		}
 		for(uint8_t i=0; i<MAX_SENSORS; i++) {
 			if(sensor[i].registered >= getTimeU() - ts.sensor_timeout*60) {
-				sensors += "\n/" + String(i) + " " + sensor[i].hostname;
+				sensors += "\n🏠 /" + String(i) + " " + sensor[i].hostname;
 			}
 		}
 		return sensors;

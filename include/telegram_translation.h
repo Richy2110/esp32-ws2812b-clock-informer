@@ -21,9 +21,9 @@ const char PROGMEM T_TB_send_disabled_ru[] = "Отправка сообщени�
 const char PROGMEM T_TB_send_disabled_ua[] = "Відправка повідомлень вимкнена";
 const char* PROGMEM txt_TB_send_disabled[LANGUAGES] = {T_TB_send_disabled_en, T_TB_send_disabled_ru, T_TB_send_disabled_ua};
 
-const char PROGMEM T_TB_status_en[] = "📟 System Status:\n💡 Power Grid: %s\nSensor: %s\nLighting: %d → %d";
-const char PROGMEM T_TB_status_ru[] = "📟 Статус системы:\n💡 Электросеть: %s\nДатчик: %s\nОсвещение: %d → %d";
-const char PROGMEM T_TB_status_ua[] = "📟 Стан системи:\n💡 Електромережа: %s\nДатчик: %s\nОсвітлення: %d → %d";
+const char PROGMEM T_TB_status_en[] = "📟 System Status:\n💡 Power Grid: %s\n⚙️ Sensor: %s\n🔦 Lighting: %d → %d";
+const char PROGMEM T_TB_status_ru[] = "📟 Статус системы:\n💡 Электросеть: %s\n⚙️ Датчик: %s\n🔦 Освещение: %d → %d";
+const char PROGMEM T_TB_status_ua[] = "📟 Стан системи:\n💡 Електромережа: %s\n⚙️ Датчик: %s\n🔦 Освітлення: %d → %d";
 const char* PROGMEM txt_TB_status[LANGUAGES] = {T_TB_status_en, T_TB_status_ru, T_TB_status_ua};
 
 const char PROGMEM T_TB_power_present_en[] = "**PRESENT** ✅";
@@ -141,19 +141,19 @@ const char PROGMEM T_TB_track_not_specified_ru[] = "Номер трека не �
 const char PROGMEM T_TB_track_not_specified_ua[] = "Номер трека не вказано.";
 const char* PROGMEM txt_TB_track_not_specified[LANGUAGES] = {T_TB_track_not_specified_en, T_TB_track_not_specified_ru, T_TB_track_not_specified_ua};
 
-const char PROGMEM T_TB_alert_active_en[] = "Alert";
-const char PROGMEM T_TB_alert_active_ru[] = "Тревога";
-const char PROGMEM T_TB_alert_active_ua[] = "Тривога";
+const char PROGMEM T_TB_alert_active_en[] = "🚨 Alert";
+const char PROGMEM T_TB_alert_active_ru[] = "🚨 Тревога";
+const char PROGMEM T_TB_alert_active_ua[] = "🚨 Тривога";
 const char* PROGMEM txt_TB_alert_active[LANGUAGES] = {T_TB_alert_active_en, T_TB_alert_active_ru, T_TB_alert_active_ua};
 
-const char PROGMEM T_TB_alert_inactive_en[] = "No alert";
-const char PROGMEM T_TB_alert_inactive_ru[] = "Нет тревоги";
-const char PROGMEM T_TB_alert_inactive_ua[] = "Немає тривоги";
+const char PROGMEM T_TB_alert_inactive_en[] = "🚨 No alert";
+const char PROGMEM T_TB_alert_inactive_ru[] = "🚨 Нет тревоги";
+const char PROGMEM T_TB_alert_inactive_ua[] = "🚨 Немає тривоги";
 const char* PROGMEM txt_TB_alert_inactive[LANGUAGES] = {T_TB_alert_inactive_en, T_TB_alert_inactive_ru, T_TB_alert_inactive_ua};
 
-const char PROGMEM T_TB_alert_disabled_en[] = "Alerts off";
-const char PROGMEM T_TB_alert_disabled_ru[] = "Тревога отключена";
-const char PROGMEM T_TB_alert_disabled_ua[] = "Тривога вимкнена";
+const char PROGMEM T_TB_alert_disabled_en[] = "🚨 Alerts off";
+const char PROGMEM T_TB_alert_disabled_ru[] = "🚨 Тревога отключена";
+const char PROGMEM T_TB_alert_disabled_ua[] = "🚨 Тривога вимкнена";
 const char* PROGMEM txt_TB_alert_disabled[LANGUAGES] = {T_TB_alert_disabled_en, T_TB_alert_disabled_ru, T_TB_alert_disabled_ua};
 
 const char PROGMEM T_TB_volume_set_en[] = "Volume set to: ";
