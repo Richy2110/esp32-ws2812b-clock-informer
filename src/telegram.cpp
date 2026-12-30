@@ -147,7 +147,7 @@ void tb_send_msg(const String& text) {
 
 // Обработка входящего сообщения телеграмм
 String telegramCallback(TResult& msg) {
-	char buf[100];
+	char buf[256];
 
 	// выводим ID чата, имя юзера и текст сообщения
 	LOG(printf_P, PSTR("From telegram:%lld;%s;%lld;%s.\n"), msg.chatId, msg.from.c_str(), msg.messageId, msg.text.c_str());
@@ -365,7 +365,8 @@ String telegramCallback(TResult& msg) {
 			analogRead(PIN_PHOTO_SENSOR), led_brightness);
 		String sensors = buf;
 #if USE_I2C == 1
-		sensors += String(F("\n")) + currentPressureTemp(buf);
+		char buf2[64];
+		sensors += String(F("\n")) + currentPressureTemp(buf2);
 #endif
 		// Статус тривоги з усіма активними типами небезпеки
 		sensors += F("\n");
