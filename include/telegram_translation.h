@@ -21,9 +21,9 @@ const char PROGMEM T_TB_send_disabled_ru[] = "Отправка сообщени�
 const char PROGMEM T_TB_send_disabled_ua[] = "Відправка повідомлень вимкнена";
 const char* PROGMEM txt_TB_send_disabled[LANGUAGES] = {T_TB_send_disabled_en, T_TB_send_disabled_ru, T_TB_send_disabled_ua};
 
-const char PROGMEM T_TB_status_en[] = "Sensor: %s.\nPower: %s.\nLighting: %d -> %d.";
-const char PROGMEM T_TB_status_ru[] = "Датчик: %s.\nПитание: %s.\nОсвещение: %d -> %d.";
-const char PROGMEM T_TB_status_ua[] = "Датчик: %s.\nЖивлення: %s.\nОсвітлення: %d -> %d.";
+const char PROGMEM T_TB_status_en[] = "📟 System Status:\n💡 Power Grid: %s\nSensor: %s\nLighting: %d → %d";
+const char PROGMEM T_TB_status_ru[] = "📟 Статус системы:\n💡 Электросеть: %s\nДатчик: %s\nОсвещение: %d → %d";
+const char PROGMEM T_TB_status_ua[] = "📟 Стан системи:\n💡 Електромережа: %s\nДатчик: %s\nОсвітлення: %d → %d";
 const char* PROGMEM txt_TB_status[LANGUAGES] = {T_TB_status_en, T_TB_status_ru, T_TB_status_ua};
 
 const char PROGMEM T_TB_power_present_en[] = "**PRESENT** ✅";
