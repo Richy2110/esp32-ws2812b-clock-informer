@@ -81,8 +81,6 @@ bool fl_led_motion = false;
 unsigned long last_move = 0;
 // время последнего отключения экрана
 unsigned long last_screen_no5V = 0;
-// время последней проверки состояния 5V (debounce)
-unsigned long last_power_state_check = 0;
 // флаг отработки действия датчика движения
 bool fl_action_move = true;
 // разрешение выводить бегущую строку (уведомления, день недели и число)
@@ -96,6 +94,9 @@ bool fl_password_reset_req = false;
 // флаг наличия питания
 bool fl_5v = true;
 static uint32_t powerStateSince = 0;
+static bool powerCandidateState = true;
+static uint32_t powerCandidateSince = 0;
+static const uint32_t POWER_STATE_DEBOUNCE_MS = 2000UL;
 // Разрешение отображения на матрице
 bool fl_allowLEDS = true;
 // Текущая мелодия будильника, которая должна играть
@@ -145,7 +146,9 @@ void setup() {
 	#ifdef PIN_5V
 		pinMode(PIN_5V, INPUT);
 		fl_5v = digitalRead(PIN_5V);
+		powerCandidateState = fl_5v;
 		powerStateSince = millis();
+		powerCandidateSince = powerStateSince;
 	#endif
 	pinMode(PIN_RELAY, OUTPUT);
 	digitalWrite(PIN_RELAY, RELAY_OFF);
@@ -707,11 +710,16 @@ void loop() {
 
 	// проверка наличия напряжения 5 Вольт
 	#ifdef PIN_5V
-	if(millis() - last_power_state_check > 100 && digitalRead(PIN_5V) != fl_5v) {
-		last_power_state_check = millis();
-		const uint32_t stateDuration = millis() - powerStateSince;
-		powerStateSince = millis();
-		fl_5v = !fl_5v;
+	const uint32_t now = millis();
+	const bool powerInputState = digitalRead(PIN_5V);
+	if(powerInputState != powerCandidateState) {
+		powerCandidateState = powerInputState;
+		powerCandidateSince = now;
+	}
+	if(powerCandidateState != fl_5v && now - powerCandidateSince >= POWER_STATE_DEBOUNCE_MS) {
+		const uint32_t stateDuration = powerCandidateSince - powerStateSince;
+		powerStateSince = powerCandidateSince;
+		fl_5v = powerCandidateState;
 		if(sec_enable) save_log_file(fl_5v ? SEC_TEXT_POWERED: SEC_TEXT_POWEROFF);
 		if(ts.notify_power) {
 			tm eventTime = getTime();
